@@ -9,6 +9,7 @@ import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface JobsApi {
     @GET("jobs")
@@ -47,4 +48,31 @@ interface JobsApi {
 
     @DELETE("jobs/{id}")
     suspend fun deleteJobDescription(@Path("id") id: Int)
+
+    @POST("jobs/{id}/ats-intelligence")
+    suspend fun createAtsIntelligenceAnalysis(
+        @Path("id") id: Int,
+        @Body request: CreateAtsIntelligenceRequestDto,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
+    ): AtsIntelligenceAnalysisDto
+
+    @GET("jobs/{id}/ats-intelligence")
+    suspend fun listAtsIntelligenceAnalyses(@Path("id") id: Int): List<AtsIntelligenceListItemDto>
+
+    /** Must be declared (and, server-side, registered) ahead of getAtsIntelligenceAnalysis --
+     * see the backend route-ordering comment on compare_ats_intelligence_analyses. Retrofit
+     * itself dispatches by exact path shape, not registration order, so this ordering is only
+     * documentation here -- but it is the same fact both clients rely on. */
+    @GET("jobs/{id}/ats-intelligence/compare")
+    suspend fun compareAtsIntelligenceAnalyses(
+        @Path("id") id: Int,
+        @Query("from") fromId: Int,
+        @Query("to") toId: Int,
+    ): AtsIntelligenceComparisonDto
+
+    @GET("jobs/{id}/ats-intelligence/{analysisId}")
+    suspend fun getAtsIntelligenceAnalysis(
+        @Path("id") id: Int,
+        @Path("analysisId") analysisId: Int,
+    ): AtsIntelligenceAnalysisDto
 }

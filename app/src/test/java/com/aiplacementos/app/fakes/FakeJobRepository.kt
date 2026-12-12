@@ -1,5 +1,8 @@
 package com.aiplacementos.app.fakes
 
+import com.aiplacementos.app.data.remote.AtsIntelligenceAnalysisDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceComparisonDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceListItemDto
 import com.aiplacementos.app.data.remote.JobDescriptionListItemDto
 import com.aiplacementos.app.data.remote.JobDescriptionParseResponseDto
 import com.aiplacementos.app.data.remote.JobMatchDto
@@ -28,6 +31,13 @@ class FakeJobRepository : JobRepository {
     var lastGeneratePlanArgs: Triple<Int, String?, String?>? = null
     var lastGetPlanJdId: Int? = null
     var lastDeletedJdId: Int? = null
+
+    var createAtsIntelligenceResult: (suspend (Int, Int) -> AtsIntelligenceAnalysisDto)? = null
+    var listAtsIntelligenceResult: (suspend (Int) -> List<AtsIntelligenceListItemDto>)? = null
+    var getAtsIntelligenceResult: (suspend (Int, Int) -> AtsIntelligenceAnalysisDto)? = null
+    var compareAtsIntelligenceResult: (suspend (Int, Int, Int) -> AtsIntelligenceComparisonDto)? = null
+    var lastCreateAtsIntelligenceArgs: Pair<Int, Int>? = null
+    var createAtsIntelligenceCallCount: Int = 0
 
     override suspend fun listJobDescriptions(): List<JobDescriptionListItemDto> {
         val fn = requireNotNull(listResult) { "listResult not configured" }
@@ -88,5 +98,36 @@ class FakeJobRepository : JobRepository {
         lastDeletedJdId = jdId
         val fn = requireNotNull(deleteResult) { "deleteResult not configured" }
         fn(jdId)
+    }
+
+    override suspend fun createAtsIntelligenceAnalysis(
+        jdId: Int,
+        resumeId: Int,
+        idempotencyKey: String?,
+    ): AtsIntelligenceAnalysisDto {
+        keys += idempotencyKey
+        lastCreateAtsIntelligenceArgs = jdId to resumeId
+        createAtsIntelligenceCallCount++
+        val fn = requireNotNull(createAtsIntelligenceResult) { "createAtsIntelligenceResult not configured" }
+        return fn(jdId, resumeId)
+    }
+
+    override suspend fun listAtsIntelligenceAnalyses(jdId: Int): List<AtsIntelligenceListItemDto> {
+        val fn = requireNotNull(listAtsIntelligenceResult) { "listAtsIntelligenceResult not configured" }
+        return fn(jdId)
+    }
+
+    override suspend fun getAtsIntelligenceAnalysis(jdId: Int, analysisId: Int): AtsIntelligenceAnalysisDto {
+        val fn = requireNotNull(getAtsIntelligenceResult) { "getAtsIntelligenceResult not configured" }
+        return fn(jdId, analysisId)
+    }
+
+    override suspend fun compareAtsIntelligenceAnalyses(
+        jdId: Int,
+        fromId: Int,
+        toId: Int,
+    ): AtsIntelligenceComparisonDto {
+        val fn = requireNotNull(compareAtsIntelligenceResult) { "compareAtsIntelligenceResult not configured" }
+        return fn(jdId, fromId, toId)
     }
 }
