@@ -685,6 +685,9 @@ private fun RecommendationsGroup(recommendations: List<RecommendationItemV2Dto>)
                     if (rec.supportingResumeEvidence.isNotEmpty()) {
                         LabelledParagraph("Evidence found", rec.supportingResumeEvidence.joinToString("; "))
                     }
+                    // Additive AI note, shown only when present -- never a substitute for the
+                    // deterministic explanation above, which is why it is labelled separately.
+                    rec.aiInsight?.let { LabelledParagraph("AI insight", it) }
                     if (rec.requiresConfirmation) {
                         Text(
                             text = "We won't change anything for you -- confirm this yourself " +

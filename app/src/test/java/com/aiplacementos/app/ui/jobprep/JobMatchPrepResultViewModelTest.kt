@@ -13,6 +13,7 @@ import com.aiplacementos.app.data.remote.JobPreparationPlanDto
 import com.aiplacementos.app.data.remote.JobReadinessDto
 import com.aiplacementos.app.data.remote.JobSummaryDto
 import com.aiplacementos.app.data.remote.ProjectConnectionDto
+import com.aiplacementos.app.data.remote.RecommendationItemV2Dto
 import com.aiplacementos.app.data.remote.RequiredSkillDto
 import com.aiplacementos.app.data.remote.ResumeRecommendationItemDto
 import com.aiplacementos.app.data.remote.ResumeRecommendationsDto
@@ -573,6 +574,41 @@ class JobMatchPrepResultViewModelTest {
         val state = vm.atsIntelligence.value as AtsIntelligenceUiState.Ready
         assertEquals(analysis, state.analysis)
         assertEquals(2, state.history.size)
+    }
+
+    @Test
+    fun `a recommendation's AI insight survives through to the exposed state`() {
+        // Phase 5's additive ai_insight field -- this only proves the DTO carries it through
+        // to the UI state unchanged; it is never required, and None/null here is still a
+        // fully valid, already-complete recommendation.
+        val recommendation = RecommendationItemV2Dto(
+            id = "req-1",
+            title = "Address \"SQL\"",
+            explanation = "No evidence of SQL was found in your resume.",
+            priority = "HIGH",
+            supportingResumeEvidence = emptyList(),
+            relevantJdEvidence = "SQL",
+            suggestedAction = "Confirm whether you have relevant experience.",
+            requiresConfirmation = true,
+            isActionable = true,
+            missingVsUnclear = "missing",
+            aiInsight = "Your Bus Tracker project already uses Python, a transferable base.",
+        )
+        val analysis = testAtsAnalysis(id = 5).copy(recommendations = listOf(recommendation))
+        val job = FakeJobRepository().apply {
+            getPlanResult = { testPlan() }
+            listAtsIntelligenceResult = { listOf(testAtsListItem(id = 5)) }
+            getAtsIntelligenceResult = { _, _ -> analysis }
+        }
+        val vm = viewModel(job)
+
+        vm.loadAtsIntelligence()
+
+        val state = vm.atsIntelligence.value as AtsIntelligenceUiState.Ready
+        assertEquals(
+            "Your Bus Tracker project already uses Python, a transferable base.",
+            state.analysis.recommendations.single().aiInsight,
+        )
     }
 
     @Test

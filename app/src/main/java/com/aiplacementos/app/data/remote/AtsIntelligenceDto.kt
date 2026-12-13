@@ -60,6 +60,11 @@ data class RecommendationItemV2Dto(
     @SerialName("requires_confirmation") val requiresConfirmation: Boolean,
     @SerialName("is_actionable") val isActionable: Boolean,
     @SerialName("missing_vs_unclear") val missingVsUnclear: String,
+    // Phase 5 -- AI-worded elaboration on top of `explanation` above, never a replacement for
+    // it. `explanation` is deterministic and always present; this is additive, may be null (no
+    // AI provider, an AI failure, or nothing the model could safely ground all leave it null),
+    // and the recommendation is fully complete without it.
+    @SerialName("ai_insight") val aiInsight: String? = null,
 )
 
 /** Job match score and resume quality score are always independent -- never blended into one
