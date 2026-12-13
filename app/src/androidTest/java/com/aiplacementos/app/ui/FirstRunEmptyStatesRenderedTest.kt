@@ -236,6 +236,7 @@ class FirstRunEmptyStatesRenderedTest {
             roadmapRepository = RoadmapRepositoryImpl(retrofit.create()),
             assessmentRepository = AssessmentRepositoryImpl(retrofit.create()),
             careerPathRepository = CareerPathRepositoryImpl(retrofit.create()),
+            resumeRepository = ResumeRepositoryImpl(retrofit.create()),
         )
         var openedPath: Int? = null
         show(viewModel, key = "job-match-prep-result-42") {

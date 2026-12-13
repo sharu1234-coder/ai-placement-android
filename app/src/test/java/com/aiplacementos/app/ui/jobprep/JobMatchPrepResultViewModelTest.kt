@@ -2,22 +2,29 @@ package com.aiplacementos.app.ui.jobprep
 
 import com.aiplacementos.app.MainDispatcherRule
 import com.aiplacementos.app.data.remote.AssessmentBlueprintDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceAnalysisDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceComparisonDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceListItemDto
 import com.aiplacementos.app.data.remote.CareerPathDto
+import com.aiplacementos.app.data.remote.ComponentScoresDto
 import com.aiplacementos.app.data.remote.GapGuidanceDto
 import com.aiplacementos.app.data.remote.InterviewPrepCategorySummaryDto
 import com.aiplacementos.app.data.remote.JobPreparationPlanDto
 import com.aiplacementos.app.data.remote.JobReadinessDto
 import com.aiplacementos.app.data.remote.JobSummaryDto
 import com.aiplacementos.app.data.remote.ProjectConnectionDto
+import com.aiplacementos.app.data.remote.RecommendationItemV2Dto
 import com.aiplacementos.app.data.remote.RequiredSkillDto
 import com.aiplacementos.app.data.remote.ResumeRecommendationItemDto
 import com.aiplacementos.app.data.remote.ResumeRecommendationsDto
+import com.aiplacementos.app.data.remote.ResumeSummaryDto
 import com.aiplacementos.app.data.remote.RoadmapDto
 import com.aiplacementos.app.data.remote.RoleOverviewDto
 import com.aiplacementos.app.data.remote.SkillGapStatusDto
 import com.aiplacementos.app.fakes.FakeAssessmentRepository
 import com.aiplacementos.app.fakes.FakeCareerPathRepository
 import com.aiplacementos.app.fakes.FakeJobRepository
+import com.aiplacementos.app.fakes.FakeResumeRepository
 import com.aiplacementos.app.fakes.FakeRoadmapRepository
 import com.aiplacementos.app.fakes.httpException
 import java.io.IOException
@@ -97,7 +104,8 @@ class JobMatchPrepResultViewModelTest {
         roadmap: FakeRoadmapRepository = FakeRoadmapRepository(),
         assessment: FakeAssessmentRepository = FakeAssessmentRepository(),
         careerPath: FakeCareerPathRepository = FakeCareerPathRepository(),
-    ) = JobMatchPrepResultViewModel(42, job, roadmap, assessment, careerPath)
+        resume: FakeResumeRepository = FakeResumeRepository(),
+    ) = JobMatchPrepResultViewModel(42, job, roadmap, assessment, careerPath, resume)
 
     private fun success(vm: JobMatchPrepResultViewModel) =
         vm.uiState.value as JobMatchPrepResultUiState.Success
@@ -537,6 +545,192 @@ class JobMatchPrepResultViewModelTest {
         assertTrue(deleted)
         assertEquals(42, job.lastDeletedJdId)
     }
+
+    // --- M3 ATS Intelligence -----------------------------------------------------------------
+
+    @Test
+    fun `loading with no history leaves the run prompt showing`() {
+        val job = FakeJobRepository().apply {
+            getPlanResult = { testPlan() }
+            listAtsIntelligenceResult = { emptyList() }
+        }
+        val vm = viewModel(job)
+
+        vm.loadAtsIntelligence()
+
+        assertEquals(AtsIntelligenceUiState.NotStarted, vm.atsIntelligence.value)
+    }
+
+    @Test
+    fun `loading with existing history shows the most recent analysis`() {
+        val job = FakeJobRepository().apply { getPlanResult = { testPlan() } }
+        val analysis = testAtsAnalysis(id = 5)
+        job.listAtsIntelligenceResult = { listOf(testAtsListItem(id = 5), testAtsListItem(id = 3)) }
+        job.getAtsIntelligenceResult = { _, analysisId -> assertEquals(5, analysisId); analysis }
+        val vm = viewModel(job)
+
+        vm.loadAtsIntelligence()
+
+        val state = vm.atsIntelligence.value as AtsIntelligenceUiState.Ready
+        assertEquals(analysis, state.analysis)
+        assertEquals(2, state.history.size)
+    }
+
+    @Test
+    fun `a recommendation's AI insight survives through to the exposed state`() {
+        // Phase 5's additive ai_insight field -- this only proves the DTO carries it through
+        // to the UI state unchanged; it is never required, and None/null here is still a
+        // fully valid, already-complete recommendation.
+        val recommendation = RecommendationItemV2Dto(
+            id = "req-1",
+            title = "Address \"SQL\"",
+            explanation = "No evidence of SQL was found in your resume.",
+            priority = "HIGH",
+            supportingResumeEvidence = emptyList(),
+            relevantJdEvidence = "SQL",
+            suggestedAction = "Confirm whether you have relevant experience.",
+            requiresConfirmation = true,
+            isActionable = true,
+            missingVsUnclear = "missing",
+            aiInsight = "Your Bus Tracker project already uses Python, a transferable base.",
+        )
+        val analysis = testAtsAnalysis(id = 5).copy(recommendations = listOf(recommendation))
+        val job = FakeJobRepository().apply {
+            getPlanResult = { testPlan() }
+            listAtsIntelligenceResult = { listOf(testAtsListItem(id = 5)) }
+            getAtsIntelligenceResult = { _, _ -> analysis }
+        }
+        val vm = viewModel(job)
+
+        vm.loadAtsIntelligence()
+
+        val state = vm.atsIntelligence.value as AtsIntelligenceUiState.Ready
+        assertEquals(
+            "Your Bus Tracker project already uses Python, a transferable base.",
+            state.analysis.recommendations.single().aiInsight,
+        )
+    }
+
+    @Test
+    fun `a load failure is reported and can be retried`() {
+        val job = FakeJobRepository().apply { getPlanResult = { testPlan() } }
+        var attempts = 0
+        job.listAtsIntelligenceResult = {
+            attempts++
+            if (attempts == 1) throw IOException("offline") else emptyList()
+        }
+        val vm = viewModel(job)
+
+        vm.loadAtsIntelligence()
+        assertTrue(vm.atsIntelligence.value is AtsIntelligenceUiState.Error)
+
+        vm.retryAtsIntelligenceLoad()
+
+        assertEquals(AtsIntelligenceUiState.NotStarted, vm.atsIntelligence.value)
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun `running without a resume uploaded asks for one instead of calling the server`() {
+        val job = FakeJobRepository()
+        val resume = FakeResumeRepository() // defaults to no resume
+        val vm = viewModel(job, resume = resume)
+
+        vm.runAtsIntelligence()
+
+        assertEquals(AtsIntelligenceUiState.NeedsResume, vm.atsIntelligence.value)
+        assertEquals(0, job.createAtsIntelligenceCallCount)
+    }
+
+    @Test
+    fun `running sends this screen's jd id and the current resume's id explicitly`() {
+        val job = FakeJobRepository().apply { createAtsIntelligenceResult = { _, _ -> testAtsAnalysis() } }
+        val resume = FakeResumeRepository().apply {
+            latestResumeResult = Result.success(ResumeSummaryDto(id = 9, filename = "r.pdf", parseStatus = "completed", createdAt = "2026-01-01T00:00:00Z"))
+        }
+        job.listAtsIntelligenceResult = { listOf(testAtsListItem()) }
+        val vm = viewModel(job, resume = resume)
+
+        vm.runAtsIntelligence()
+
+        assertEquals(42 to 9, job.lastCreateAtsIntelligenceArgs)
+        assertTrue(vm.atsIntelligence.value is AtsIntelligenceUiState.Ready)
+    }
+
+    @Test
+    fun `a resume still mid-analysis is reported in plain language`() {
+        val job = FakeJobRepository().apply { createAtsIntelligenceResult = { _, _ -> throw httpException(422) } }
+        val resume = FakeResumeRepository().apply {
+            latestResumeResult = Result.success(ResumeSummaryDto(id = 9, filename = "r.pdf", parseStatus = "pending", createdAt = "2026-01-01T00:00:00Z"))
+        }
+        val vm = viewModel(job, resume = resume)
+
+        vm.runAtsIntelligence()
+
+        val state = vm.atsIntelligence.value as AtsIntelligenceUiState.Error
+        assertEquals("This resume hasn't finished analysing yet. Try again shortly.", state.message)
+    }
+
+    @Test
+    fun `a failed re-run keeps the existing analysis on screen`() {
+        val job = FakeJobRepository()
+        val resume = FakeResumeRepository().apply {
+            latestResumeResult = Result.success(ResumeSummaryDto(id = 9, filename = "r.pdf", parseStatus = "completed", createdAt = "2026-01-01T00:00:00Z"))
+        }
+        job.listAtsIntelligenceResult = { listOf(testAtsListItem()) }
+        job.getAtsIntelligenceResult = { _, _ -> testAtsAnalysis() }
+        val vm = viewModel(job, resume = resume)
+        vm.loadAtsIntelligence()
+        val before = (vm.atsIntelligence.value as AtsIntelligenceUiState.Ready).analysis
+
+        job.createAtsIntelligenceResult = { _, _ -> throw IOException("offline") }
+        vm.runAtsIntelligence()
+
+        val after = vm.atsIntelligence.value as AtsIntelligenceUiState.Ready
+        assertEquals(before, after.analysis)
+        assertNotNull(after.error)
+        assertFalse(after.isBusy)
+    }
+
+    @Test
+    fun `comparing needs at least two analyses in this job's history`() {
+        val job = FakeJobRepository().apply {
+            getPlanResult = { testPlan() }
+            listAtsIntelligenceResult = { listOf(testAtsListItem(id = 1)) }
+            getAtsIntelligenceResult = { _, _ -> testAtsAnalysis(id = 1) }
+        }
+        val vm = viewModel(job)
+        vm.loadAtsIntelligence()
+
+        vm.compareWithPrevious()
+
+        assertNull((vm.atsIntelligence.value as AtsIntelligenceUiState.Ready).comparison)
+    }
+
+    @Test
+    fun `comparing the two most recent analyses shows what changed`() {
+        val comparison = testAtsComparison()
+        val job = FakeJobRepository().apply {
+            getPlanResult = { testPlan() }
+            listAtsIntelligenceResult = { listOf(testAtsListItem(id = 2), testAtsListItem(id = 1)) }
+            getAtsIntelligenceResult = { _, id -> testAtsAnalysis(id = id) }
+            compareAtsIntelligenceResult = { _, fromId, toId ->
+                assertEquals(1, fromId)
+                assertEquals(2, toId)
+                comparison
+            }
+        }
+        val vm = viewModel(job)
+        vm.loadAtsIntelligence()
+
+        vm.compareWithPrevious()
+
+        val state = vm.atsIntelligence.value as AtsIntelligenceUiState.Ready
+        assertEquals(comparison, state.comparison)
+
+        vm.dismissAtsComparison()
+        assertNull((vm.atsIntelligence.value as AtsIntelligenceUiState.Ready).comparison)
+    }
 }
 
 private fun testPlan(
@@ -565,6 +759,47 @@ private fun testPlan(
     resumeRecommendations = resumeRecommendations,
     projectConnections = projectConnections,
     createdAt = "2026-01-01T00:00:00Z",
+)
+
+private fun testAtsAnalysis(id: Int = 1) = AtsIntelligenceAnalysisDto(
+    id = id,
+    jdId = 42,
+    resumeId = 9,
+    resumeLabel = "r.pdf",
+    scoringVersion = "m3.v1",
+    createdAt = "2026-01-01T00:00:00Z",
+    scores = ComponentScoresDto(
+        jobMatchScore = 75.0,
+        jobMatchMatchingSkills = listOf("Python"),
+        jobMatchMissingSkills = listOf("Kubernetes"),
+        resumeQualityScore = 80,
+        resumeQualityCategoryScores = null,
+    ),
+    requirementMatches = emptyList(),
+    dateIntelligence = emptyList(),
+    dateOverlaps = emptyList(),
+    recommendations = emptyList(),
+)
+
+private fun testAtsListItem(id: Int = 1) = AtsIntelligenceListItemDto(
+    id = id,
+    resumeId = 9,
+    resumeLabel = "r.pdf",
+    createdAt = "2026-01-01T00:00:00Z",
+    jobMatchScore = 75.0,
+    resumeQualityScore = 80,
+)
+
+private fun testAtsComparison() = AtsIntelligenceComparisonDto(
+    original = testAtsAnalysis(id = 1),
+    updated = testAtsAnalysis(id = 2),
+    jobMatchScoreDelta = 10.0,
+    resumeQualityScoreDelta = 5,
+    newlyMatched = listOf("Kubernetes"),
+    improvedPartialMatches = emptyList(),
+    stillMissing = emptyList(),
+    newlyIntroducedIssues = emptyList(),
+    unresolvedRecommendationIds = emptyList(),
 )
 
 private fun testRoadmap() = RoadmapDto(

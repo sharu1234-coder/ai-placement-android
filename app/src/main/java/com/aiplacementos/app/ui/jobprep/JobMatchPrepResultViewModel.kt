@@ -2,12 +2,16 @@ package com.aiplacementos.app.ui.jobprep
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aiplacementos.app.data.remote.AtsIntelligenceAnalysisDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceComparisonDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceListItemDto
 import com.aiplacementos.app.data.remote.OperationKey
 import com.aiplacementos.app.data.remote.JobPreparationPlanDto
 import com.aiplacementos.app.data.remote.OperationKeyHolder
 import com.aiplacementos.app.domain.repository.AssessmentRepository
 import com.aiplacementos.app.domain.repository.CareerPathRepository
 import com.aiplacementos.app.domain.repository.JobRepository
+import com.aiplacementos.app.domain.repository.ResumeRepository
 import com.aiplacementos.app.domain.repository.RoadmapRepository
 import com.aiplacementos.app.ui.common.toUserMessage
 import kotlin.coroutines.cancellation.CancellationException
@@ -34,6 +38,33 @@ sealed interface JobMatchPrepResultUiState {
 }
 
 /**
+ * TALVIORA AI M3 -- the job-specific ATS Intelligence analysis for this jd, shown alongside
+ * (never merged into) the existing preparation plan above.
+ *
+ * Deliberately its own StateFlow rather than a field nested in [JobMatchPrepResultUiState]:
+ * the plan load and the ATS Intelligence load are two independent server calls with
+ * independent failure modes, exactly like updatedCareerPathId is kept separate from uiState
+ * for the same reason.
+ */
+sealed interface AtsIntelligenceUiState {
+    /** Checked for history, found none yet -- shows the "Run" prompt. */
+    data object NotStarted : AtsIntelligenceUiState
+    data object Loading : AtsIntelligenceUiState
+
+    /** No resume exists to run against, and no prior analysis exists to show instead. */
+    data object NeedsResume : AtsIntelligenceUiState
+    data class Error(val message: String) : AtsIntelligenceUiState
+
+    data class Ready(
+        val analysis: AtsIntelligenceAnalysisDto,
+        val history: List<AtsIntelligenceListItemDto>,
+        val comparison: AtsIntelligenceComparisonDto? = null,
+        val isBusy: Boolean = false,
+        val error: String? = null,
+    ) : AtsIntelligenceUiState
+}
+
+/**
  * The result half of Job Match & Prep.
  *
  * Absorbs both halves of what used to be two features: the analyzer's plan, roadmap and
@@ -48,6 +79,9 @@ class JobMatchPrepResultViewModel(
     // Career Path is an independent feature; this is the one integration point the product
     // calls for ("fold this job into my Career Path"), reached only through its public API.
     private val careerPathRepository: CareerPathRepository,
+    // Only read for its id, to run ATS Intelligence against an explicit resume version --
+    // never used to infer "the" resume server-side (see createAtsIntelligenceAnalysis).
+    private val resumeRepository: ResumeRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<JobMatchPrepResultUiState>(JobMatchPrepResultUiState.Loading)
@@ -274,5 +308,134 @@ class JobMatchPrepResultViewModel(
     fun clearActionError() {
         val current = _uiState.value as? JobMatchPrepResultUiState.Success ?: return
         _uiState.value = current.copy(actionError = null)
+    }
+
+    // -- M3 ATS Intelligence -------------------------------------------------------------
+
+    private val _atsIntelligence = MutableStateFlow<AtsIntelligenceUiState>(AtsIntelligenceUiState.NotStarted)
+    val atsIntelligence: StateFlow<AtsIntelligenceUiState> = _atsIntelligence.asStateFlow()
+
+    /** One key per "Run" tap. jdId is fixed for the screen and resume_id is read fresh each
+     * tap, so (unlike jdKeys/planKeys above) a single identity is enough: two deliberate runs
+     * in one screen session are two different intents and should both go through, which is
+     * exactly what re-fetching a fresh key per tap (via consume()) gives. */
+    private val atsIntelligenceKeys = OperationKeyHolder()
+
+    /**
+     * Loads this jd's most recent ATS Intelligence analysis, if one exists.
+     *
+     * Guarded to run at most once per NotStarted state: the screen calls this from a
+     * LaunchedEffect(Unit), and a GET is harmless to repeat, but there is nothing to gain by
+     * re-checking history every recomposition once an answer -- empty or not -- is in hand.
+     */
+    fun loadAtsIntelligence() {
+        if (_atsIntelligence.value !is AtsIntelligenceUiState.NotStarted) return
+        viewModelScope.launch {
+            _atsIntelligence.value = AtsIntelligenceUiState.Loading
+            try {
+                val history = jobRepository.listAtsIntelligenceAnalyses(jdId)
+                val latest = history.firstOrNull()
+                if (latest == null) {
+                    _atsIntelligence.value = AtsIntelligenceUiState.NotStarted
+                    return@launch
+                }
+                val analysis = jobRepository.getAtsIntelligenceAnalysis(jdId, latest.id)
+                _atsIntelligence.value = AtsIntelligenceUiState.Ready(analysis = analysis, history = history)
+            } catch (e: Exception) {
+                _atsIntelligence.value = AtsIntelligenceUiState.Error(e.toUserMessage("load ATS match intelligence"))
+            }
+        }
+    }
+
+    /** Retries after a failed [loadAtsIntelligence] -- distinct from [runAtsIntelligence]: a
+     * load failure means the history check itself never completed, so it must be re-attempted
+     * rather than treated as a request to create a brand new analysis. */
+    fun retryAtsIntelligenceLoad() {
+        _atsIntelligence.value = AtsIntelligenceUiState.NotStarted
+        loadAtsIntelligence()
+    }
+
+    /**
+     * Runs a brand new ATS Intelligence analysis against the student's current resume.
+     *
+     * resume_id is always sent explicitly (per the M3 design, never inferred server-side), so
+     * it is read here, client-side, from the one resume the rest of this feature already
+     * treats as "the" resume (see JobMatchPrepViewModel's own ResumeStatusCard). A resume
+     * deleted between analyses surfaces as NeedsResume (first run) or an inline error that
+     * preserves whatever analysis is already on screen (re-run).
+     */
+    fun runAtsIntelligence() {
+        val currentReady = _atsIntelligence.value as? AtsIntelligenceUiState.Ready
+        if (currentReady?.isBusy == true) return
+        viewModelScope.launch {
+            val resume = try {
+                resumeRepository.getLatestResume()
+            } catch (e: Exception) {
+                null
+            }
+            if (resume == null) {
+                _atsIntelligence.value = currentReady?.copy(
+                    isBusy = false,
+                    error = "Upload a resume first, then run ATS Match Intelligence.",
+                ) ?: AtsIntelligenceUiState.NeedsResume
+                return@launch
+            }
+
+            _atsIntelligence.value = currentReady?.copy(isBusy = true, error = null) ?: AtsIntelligenceUiState.Loading
+            try {
+                val created = jobRepository.createAtsIntelligenceAnalysis(
+                    jdId,
+                    resume.id,
+                    idempotencyKey = atsIntelligenceKeys.keyFor(),
+                )
+                atsIntelligenceKeys.consume()
+                val history = jobRepository.listAtsIntelligenceAnalyses(jdId)
+                _atsIntelligence.value = AtsIntelligenceUiState.Ready(analysis = created, history = history)
+            } catch (e: HttpException) {
+                val message = if (e.code() == 422) {
+                    "This resume hasn't finished analysing yet. Try again shortly."
+                } else {
+                    e.toUserMessage("run ATS match intelligence")
+                }
+                _atsIntelligence.value = currentReady?.copy(isBusy = false, error = message)
+                    ?: AtsIntelligenceUiState.Error(message)
+            } catch (e: Exception) {
+                val message = e.toUserMessage("run ATS match intelligence")
+                _atsIntelligence.value = currentReady?.copy(isBusy = false, error = message)
+                    ?: AtsIntelligenceUiState.Error(message)
+            }
+        }
+    }
+
+    /** Feature H: before/after. Compares the run just before the latest against the latest --
+     * the two most recent rows in this jd's own history, never a user-picked arbitrary pair. */
+    fun compareWithPrevious() {
+        val current = _atsIntelligence.value as? AtsIntelligenceUiState.Ready ?: return
+        if (current.isBusy) return
+        val latest = current.history.firstOrNull() ?: return
+        val previous = current.history.getOrNull(1) ?: return
+        viewModelScope.launch {
+            _atsIntelligence.value = current.copy(isBusy = true, error = null)
+            try {
+                val comparison = jobRepository.compareAtsIntelligenceAnalyses(
+                    jdId,
+                    fromId = previous.id,
+                    toId = latest.id,
+                )
+                _atsIntelligence.value = current.copy(isBusy = false, comparison = comparison)
+            } catch (e: Exception) {
+                _atsIntelligence.value = current.copy(isBusy = false, error = e.toUserMessage("compare these analyses"))
+            }
+        }
+    }
+
+    fun dismissAtsComparison() {
+        val current = _atsIntelligence.value as? AtsIntelligenceUiState.Ready ?: return
+        _atsIntelligence.value = current.copy(comparison = null)
+    }
+
+    fun clearAtsIntelligenceError() {
+        val current = _atsIntelligence.value as? AtsIntelligenceUiState.Ready ?: return
+        _atsIntelligence.value = current.copy(error = null)
     }
 }

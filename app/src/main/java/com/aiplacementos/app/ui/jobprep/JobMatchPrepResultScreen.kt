@@ -34,10 +34,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.aiplacementos.app.data.remote.AtsIntelligenceComparisonDto
+import com.aiplacementos.app.data.remote.ComponentScoresDto
+import com.aiplacementos.app.data.remote.DateIntelligenceEntryDto
+import com.aiplacementos.app.data.remote.DateOverlapDto
 import com.aiplacementos.app.data.remote.GapGuidanceDto
 import com.aiplacementos.app.data.remote.JobPreparationPlanDto
 import com.aiplacementos.app.data.remote.ProjectConnectionDto
+import com.aiplacementos.app.data.remote.RecommendationItemV2Dto
 import com.aiplacementos.app.data.remote.RequiredSkillDto
+import com.aiplacementos.app.data.remote.RequirementMatchDto
 import com.aiplacementos.app.data.remote.ResumeRecommendationsDto
 import com.aiplacementos.app.data.remote.SkillGapStatusDto
 import com.aiplacementos.app.ui.common.AppCard
@@ -83,12 +89,18 @@ fun JobMatchPrepResultScreen(
                     roadmapRepository = network.roadmapRepository,
                     assessmentRepository = network.assessmentRepository,
                     careerPathRepository = network.careerPathRepository,
+                    resumeRepository = network.resumeRepository,
                 )
             }
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val updatedCareerPathId by viewModel.updatedCareerPathId.collectAsStateWithLifecycle()
+    val atsState by viewModel.atsIntelligence.collectAsStateWithLifecycle()
+
+    // Independent of the plan load above: a history GET that is cheap and safe to repeat, but
+    // only needs to run once per time this screen is opened. See AtsIntelligenceUiState.
+    LaunchedEffect(Unit) { viewModel.loadAtsIntelligence() }
 
     // Navigates from whichever composition of this screen is current, never from one that was
     // current when the button was tapped -- see JobMatchPrepResultViewModel.updatedCareerPathId.
@@ -122,6 +134,11 @@ fun JobMatchPrepResultScreen(
             onUpdateCareerPath = { viewModel.updateCareerPath() },
             onUploadResume = onUploadResume,
             onBack = onBack,
+            atsState = atsState,
+            onRunAts = viewModel::runAtsIntelligence,
+            onRetryAtsLoad = viewModel::retryAtsIntelligenceLoad,
+            onCompareAts = viewModel::compareWithPrevious,
+            onDismissAtsComparison = viewModel::dismissAtsComparison,
         )
     }
 }
@@ -148,6 +165,11 @@ private fun ResultContent(
     onUpdateCareerPath: () -> Unit,
     onUploadResume: () -> Unit,
     onBack: () -> Unit,
+    atsState: AtsIntelligenceUiState,
+    onRunAts: () -> Unit,
+    onRetryAtsLoad: () -> Unit,
+    onCompareAts: () -> Unit,
+    onDismissAtsComparison: () -> Unit,
 ) {
     val plan = state.plan
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -197,6 +219,21 @@ private fun ResultContent(
         // 4/5. Your match, and where the gaps are
         if (plan.preparationGaps.isNotEmpty()) {
             item { YourMatchSection(plan.preparationGaps) }
+        }
+
+        // M3: job-specific ATS Intelligence -- four-state requirement matching, date
+        // intelligence, prioritised recommendations, and before/after comparison. Shown here,
+        // right after the existing skill-list match above, as the deeper analysis of the same
+        // question that section already started answering.
+        item {
+            AtsIntelligenceSection(
+                state = atsState,
+                onRun = onRunAts,
+                onRetryLoad = onRetryAtsLoad,
+                onCompare = onCompareAts,
+                onDismissComparison = onDismissAtsComparison,
+                onUploadResume = onUploadResume,
+            )
         }
 
         // 6. Gap guidance
@@ -395,6 +432,325 @@ private fun MatchGroup(title: String, skills: List<String>, color: Color, marker
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AtsIntelligenceSection(
+    state: AtsIntelligenceUiState,
+    onRun: () -> Unit,
+    onRetryLoad: () -> Unit,
+    onCompare: () -> Unit,
+    onDismissComparison: () -> Unit,
+    onUploadResume: () -> Unit,
+) {
+    SectionCard(title = "ATS Match Intelligence") {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            when (state) {
+                is AtsIntelligenceUiState.NotStarted -> {
+                    Text(
+                        text = "See exactly which requirements your resume matches, partially " +
+                            "matches, or is missing for this job -- plus date checks and " +
+                            "prioritised recommendations, each tied to the resume version " +
+                            "it was run against.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    PrimaryButton(
+                        text = "Run ATS Match Intelligence",
+                        onClick = onRun,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is AtsIntelligenceUiState.Loading -> SkeletonCard(textLines = 3)
+                is AtsIntelligenceUiState.NeedsResume -> Column(
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Text(
+                        text = "Upload a resume to run ATS Match Intelligence for this job.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    SecondaryButton(
+                        text = "Upload Resume",
+                        onClick = onUploadResume,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is AtsIntelligenceUiState.Error -> ErrorState(message = state.message, onRetry = onRetryLoad)
+                is AtsIntelligenceUiState.Ready -> {
+                    if (state.error != null) {
+                        Text(
+                            text = state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    ComponentScoresRow(state.analysis.scores)
+                    Text(
+                        text = "Analysed against ${state.analysis.resumeLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    RequirementIntelligenceGroup(state.analysis.requirementMatches)
+                    if (state.analysis.dateIntelligence.isNotEmpty()) {
+                        DateIntelligenceGroup(state.analysis.dateIntelligence, state.analysis.dateOverlaps)
+                    }
+                    if (state.analysis.recommendations.isNotEmpty()) {
+                        RecommendationsGroup(state.analysis.recommendations)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                        SecondaryButton(
+                            text = "Re-analyse with current resume",
+                            enabled = !state.isBusy,
+                            onClick = onRun,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (state.history.size >= 2) {
+                            SecondaryButton(
+                                text = "Compare to previous",
+                                enabled = !state.isBusy,
+                                onClick = onCompare,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    if (state.isBusy) {
+                        Text(
+                            text = "Working...",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    state.comparison?.let { comparison ->
+                        AtsComparisonCard(comparison, onDismiss = onDismissComparison)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComponentScoresRow(scores: ComponentScoresDto) {
+    // Two scores, side by side, deliberately never combined into one number -- the approved
+    // M3 scoring design (Section A): a job match score and a resume quality score answer two
+    // different questions, and blending them would invite reading the result as a hire
+    // probability, which neither score is.
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+        ScoreTile(
+            label = "Job match",
+            value = scores.jobMatchScore?.let { "${it.toInt()}%" } ?: "N/A",
+            caption = if (scores.jobMatchScore == null) {
+                "No skill/tool requirements to score"
+            } else {
+                "${scores.jobMatchMatchingSkills.size} matched, ${scores.jobMatchMissingSkills.size} missing"
+            },
+            modifier = Modifier.weight(1f),
+        )
+        ScoreTile(
+            label = "Resume quality",
+            value = scores.resumeQualityScore?.let { "$it/100" } ?: "N/A",
+            caption = "Independent of this job's match",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ScoreTile(label: String, value: String, caption: String, modifier: Modifier = Modifier) {
+    AppCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
+            Text(text = value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(text = caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Four-state requirement matching (Feature B). Absence of evidence is never presented as
+ * proof the candidate lacks the skill -- NOT_FOUND's own explanation text says so directly,
+ * and the server (never the AI) decided every one of these states. */
+@Composable
+private fun RequirementIntelligenceGroup(matches: List<RequirementMatchDto>) {
+    val byState = matches.groupBy { it.matchState }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(text = "Requirement intelligence", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        listOf(
+            Triple("MATCHED", "On your resume", successColor()),
+            Triple("NEEDS_REVIEW", "Demonstrated, but not in Skills", warningColor()),
+            Triple("PARTIAL", "Partial evidence", warningColor()),
+            Triple("NOT_FOUND", "Not found", MaterialTheme.colorScheme.error),
+        ).forEach { (stateKey, groupLabel, color) ->
+            byState[stateKey]?.takeIf { it.isNotEmpty() }?.let { group ->
+                ExpandableSection(title = "$groupLabel (${group.size})") {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        group.forEach { match -> RequirementMatchRow(match, color) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequirementMatchRow(match: RequirementMatchDto, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(
+            text = match.value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.semantics { contentDescription = "${match.value}: ${match.matchState}" },
+        )
+        Text(
+            text = "${if (match.importance == "required") "Required" else "Preferred"} • ${match.category}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = match.explanation, style = MaterialTheme.typography.bodySmall)
+        if (match.resumeEvidence.isNotEmpty()) {
+            Text(
+                text = "Evidence: ${match.resumeEvidence.joinToString("; ")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = color,
+            )
+        }
+    }
+}
+
+/** Feature C. Dates are shown exactly as the resume stated them, alongside what the normaliser
+ * made of them -- never silently corrected, and never computed into a duration here (the
+ * server never invents or assumes-current either). */
+@Composable
+private fun DateIntelligenceGroup(entries: List<DateIntelligenceEntryDto>, overlaps: List<DateOverlapDto>) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(text = "Date intelligence", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        entries.forEach { entry ->
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(text = entry.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    text = dateRangeText(entry),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (entry.status != "ok") {
+                    Text(
+                        text = "${dateStatusLabel(entry.status)}: ${entry.notes}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = warningColor(),
+                    )
+                }
+            }
+        }
+        if (overlaps.isNotEmpty()) {
+            Text(
+                text = "Overlapping dates",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+            overlaps.forEach { overlap ->
+                Text(text = "• ${overlap.note}", style = MaterialTheme.typography.bodySmall, color = warningColor())
+            }
+        }
+    }
+}
+
+private fun dateRangeText(entry: DateIntelligenceEntryDto): String {
+    if (entry.normalizedStart == null && entry.normalizedEnd == null) {
+        return entry.rawText?.takeIf { it.isNotBlank() } ?: "No dates given"
+    }
+    val start = entry.normalizedStart ?: "?"
+    return if (entry.isCurrent) "$start – Present" else "$start – ${entry.normalizedEnd ?: "?"}"
+}
+
+private fun dateStatusLabel(status: String): String = when (status) {
+    "missing" -> "Missing"
+    "incomplete" -> "Incomplete"
+    "ambiguous" -> "Ambiguous"
+    "invalid" -> "Invalid"
+    else -> status.replaceFirstChar(Char::uppercase)
+}
+
+/** Feature D. Every item here requires the student's own confirmation before anything is
+ * treated as true (requiresConfirmation is true for every non-MATCHED state) -- nothing on
+ * this screen edits the resume, and the copy says so. */
+@Composable
+private fun RecommendationsGroup(recommendations: List<RecommendationItemV2Dto>) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(text = "Recommendations", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        recommendations.forEach { rec ->
+            ExpandableSection(title = "${priorityLabel(rec.priority)} • ${rec.title}") {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(text = rec.explanation, style = MaterialTheme.typography.bodyMedium)
+                    LabelledParagraph("Suggested action", rec.suggestedAction)
+                    if (rec.supportingResumeEvidence.isNotEmpty()) {
+                        LabelledParagraph("Evidence found", rec.supportingResumeEvidence.joinToString("; "))
+                    }
+                    // Additive AI note, shown only when present -- never a substitute for the
+                    // deterministic explanation above, which is why it is labelled separately.
+                    rec.aiInsight?.let { LabelledParagraph("AI insight", it) }
+                    if (rec.requiresConfirmation) {
+                        Text(
+                            text = "We won't change anything for you -- confirm this yourself " +
+                                "before updating your resume.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun priorityLabel(priority: String): String = when (priority) {
+    "CRITICAL" -> "Critical"
+    "HIGH" -> "High"
+    "MEDIUM" -> "Medium"
+    "LOW" -> "Low"
+    else -> priority
+}
+
+/** Feature E -- before/after. Computed on the server from two existing, immutable analyses;
+ * this card only ever displays that diff, it never recomputes or edits either side. */
+@Composable
+private fun AtsComparisonCard(comparison: AtsIntelligenceComparisonDto, onDismiss: () -> Unit) {
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Text(
+                text = "Before / after this resume update",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            DeltaRow("Job match score", comparison.jobMatchScoreDelta?.let { signed("%.1f".format(it)) })
+            DeltaRow("Resume quality score", comparison.resumeQualityScoreDelta?.let { signed(it.toString()) })
+            if (comparison.newlyMatched.isNotEmpty()) {
+                LabelledParagraph("Newly matched", comparison.newlyMatched.joinToString(", "))
+            }
+            if (comparison.improvedPartialMatches.isNotEmpty()) {
+                LabelledParagraph("Improved", comparison.improvedPartialMatches.joinToString(", "))
+            }
+            if (comparison.stillMissing.isNotEmpty()) {
+                LabelledParagraph("Still missing", comparison.stillMissing.joinToString(", "))
+            }
+            if (comparison.newlyIntroducedIssues.isNotEmpty()) {
+                LabelledParagraph("New resume-quality issues", comparison.newlyIntroducedIssues.joinToString(", "))
+            }
+            SecondaryButton(text = "Dismiss", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+private fun signed(value: String): String = if (value.startsWith("-")) value else "+$value"
+
+@Composable
+private fun DeltaRow(label: String, delta: String?) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        Text(text = delta ?: "N/A", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 

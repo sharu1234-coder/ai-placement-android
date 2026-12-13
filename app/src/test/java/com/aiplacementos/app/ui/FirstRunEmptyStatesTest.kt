@@ -298,6 +298,7 @@ class FirstRunEmptyStatesTest {
         roadmapRepository = RoadmapRepositoryImpl(retrofit.create()),
         assessmentRepository = AssessmentRepositoryImpl(retrofit.create()),
         careerPathRepository = CareerPathRepositoryImpl(retrofit.create()),
+        resumeRepository = ResumeRepositoryImpl(retrofit.create()),
     )
 
     @Test

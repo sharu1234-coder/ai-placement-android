@@ -25,6 +25,7 @@ import com.aiplacementos.app.data.remote.AssessmentBlueprintDto
 import com.aiplacementos.app.data.remote.AssessmentDto
 import com.aiplacementos.app.data.remote.AssessmentHistoryItemDto
 import com.aiplacementos.app.data.remote.AssessmentResultDto
+import com.aiplacementos.app.data.remote.AtsIntelligenceListItemDto
 import com.aiplacementos.app.data.remote.CareerPathDto
 import com.aiplacementos.app.data.remote.CareerPathProjectDto
 import com.aiplacementos.app.data.remote.CareerPathSummaryDto
@@ -43,6 +44,7 @@ import com.aiplacementos.app.data.remote.SkillItemDto
 import com.aiplacementos.app.domain.repository.AssessmentRepository
 import com.aiplacementos.app.domain.repository.CareerPathRepository
 import com.aiplacementos.app.domain.repository.JobRepository
+import com.aiplacementos.app.domain.repository.ResumeRepository
 import com.aiplacementos.app.domain.repository.RoadmapRepository
 import com.aiplacementos.app.ui.theme.AiPlacementOsTheme
 import java.util.concurrent.atomic.AtomicInteger
@@ -135,6 +137,17 @@ class JobMatchPrepCareerPathLifecycleTest {
             idempotencyKey: String?,
         ) = unreached()
         override suspend fun deleteJobDescription(jdId: Int) = unreached()
+        override suspend fun createAtsIntelligenceAnalysis(
+            jdId: Int,
+            resumeId: Int,
+            idempotencyKey: String?,
+        ) = unreached()
+        // Reached by every render of JobMatchPrepResultScreen (its own LaunchedEffect loads ATS
+        // Intelligence history on open) -- unlike the other M3 methods below, which only fire on
+        // an explicit action this test's own flow (Career Path lifecycle) never takes.
+        override suspend fun listAtsIntelligenceAnalyses(jdId: Int) = emptyList<AtsIntelligenceListItemDto>()
+        override suspend fun getAtsIntelligenceAnalysis(jdId: Int, analysisId: Int) = unreached()
+        override suspend fun compareAtsIntelligenceAnalyses(jdId: Int, fromId: Int, toId: Int) = unreached()
     }
 
     private class Roadmaps : RoadmapRepository {
@@ -173,6 +186,20 @@ class JobMatchPrepCareerPathLifecycleTest {
         override suspend fun getHistory(): List<AssessmentHistoryItemDto> = emptyList()
     }
 
+    /** M3 ATS Intelligence is independent of this test's own flow (Career Path lifecycle), so
+     * this fake reports "no resume" -- loadAtsIntelligence/runAtsIntelligence are never asserted
+     * on here and this keeps them from needing a real backend. */
+    private class Resumes : ResumeRepository {
+        override suspend fun uploadResume(
+            fileName: String,
+            bytes: ByteArray,
+            idempotencyKey: String?,
+        ) = unreached()
+        override suspend fun getLatestResume() = null
+        override suspend fun downloadResumeFile(resumeId: Int) = unreached()
+        override suspend fun deleteResume(resumeId: Int) = unreached()
+    }
+
     private val careers = Careers()
 
     private fun viewModel() = JobMatchPrepResultViewModel(
@@ -181,6 +208,7 @@ class JobMatchPrepCareerPathLifecycleTest {
         roadmapRepository = Roadmaps(),
         assessmentRepository = Assessments(),
         careerPathRepository = careers,
+        resumeRepository = Resumes(),
     )
 
     /**
