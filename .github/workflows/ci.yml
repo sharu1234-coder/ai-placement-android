@@ -161,9 +161,15 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-      # Compile-only, and deliberately so. The instrumentation suite had been uncompilable for
-      # several phases without anything noticing: the androidTest sources are not built by
-      # assembleDevDebug or by the unit-test tasks, so every job above stayed green while
+      # Still here, now as the fast pre-check rather than the only check: the `instrumentation`
+      # job below actually RUNS this suite on an emulator. Kept because the two jobs are on
+      # separate runners, and a plain Kotlin compile error in the androidTest sources is worth
+      # failing in two minutes here instead of twenty minutes into an emulator boot. It is also
+      # the signal that survives if the emulator job ever has to be disabled.
+      #
+      # The original reason it exists, which still stands: the androidTest sources had been
+      # uncompilable for several phases without anything noticing, because they are not built by
+      # assembleDevDebug or by the unit-test tasks, so every job stayed green while
       # `connectedDevDebugAndroidTest` could not even be built. It was found by hand in Phase
       # 27, which is not a mechanism that catches it a second time.
       #
@@ -171,10 +177,13 @@ jobs:
       # one: a repository interface gained a parameter, the fakes in androidTest that implement
       # it did not, and nothing in the build graph related the two. That is a plain Kotlin
       # compile error, so compiling is enough to catch it -- no emulator, no device, no extra
-      # service, and no new infrastructure to maintain. Running the 99 tests in CI would need a
-      # hosted API 36 emulator; that is a bigger change than this gap justifies, and the
-      # compile step closes the specific hole that let the breakage survive.
-      - name: Compile instrumentation tests (no emulator required)
+      # service, and no new infrastructure to maintain.
+      #
+      # What compiling is NOT enough to catch, and what the `instrumentation` job was added for:
+      # six of these tests asserted copy the 2026-10-19 redesign had changed, and three more
+      # addressed a button by a label the redesign replaced with a spinner. All nine compiled
+      # perfectly and all nine were wrong, for two months, because nothing ran them.
+      - name: Compile instrumentation tests (fast pre-check; the emulator job runs them)
         run: ./gradlew assembleDevDebugAndroidTest
 
       - name: Lint
@@ -226,3 +235,222 @@ jobs:
           path: app/build/outputs/bundle/prodRelease/*.aab
           retention-days: 14
           if-no-files-found: error
+
+  # The instrumentation suite, actually executed. Until this job existed CI compiled these tests
+  # and stopped there, which is how nine of them came to assert things that had not been true
+  # since the 2026-10-19 redesign: they compiled, so nothing objected.
+  #
+  # A SEPARATE job rather than more steps on `build`, so the emulator's boot and the suite's
+  # runtime sit on their own runner and add nothing to the wall-clock time of the unit tests,
+  # lint and the release build. The two run in parallel and both must pass.
+  #
+  # No third-party action. reactivecircus/android-emulator-runner is the usual way to do this and
+  # it is a good action, but every step it performs is below in about thirty lines of shell
+  # against the SDK's own tools, and this repository pins its supply chain carefully enough that
+  # not adding a dependency is worth thirty lines. The one thing it would buy us that this does
+  # not is AVD snapshot caching; see the boot step for why that is not yet worth it either.
+  instrumentation:
+    runs-on: ubuntu-26.04
+    # Measured: ~4 min for the SDK image and AVD, ~2 min to boot, ~14 min for the suite. Sixty
+    # gives a slow runner room without letting a genuinely hung emulator burn an hour of credit.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/wrapper-validation@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+
+      - run: chmod +x gradlew
+
+      # Same reasoning as the `build` job: the Google Services plugin refuses to let ANY Gradle
+      # task run without one of these per flavor, so it has to come before the Gradle call, and
+      # it falls back to the committed placeholder when the secrets are withheld (Dependabot,
+      # forks) rather than writing an empty file and dying at processDevDebugGoogleServices.
+      - name: Write Firebase config (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON_DEV: ${{ secrets.GOOGLE_SERVICES_JSON_DEV }}
+          GOOGLE_SERVICES_JSON_PROD: ${{ secrets.GOOGLE_SERVICES_JSON_PROD }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_DEV" ] && [ -n "$GOOGLE_SERVICES_JSON_PROD" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_DEV" > app/src/dev/google-services.json
+            printf '%s' "$GOOGLE_SERVICES_JSON_PROD" > app/src/prod/google-services.json
+          else
+            cp .github/google-services-placeholder.json app/src/dev/google-services.json
+            cp .github/google-services-placeholder.json app/src/prod/google-services.json
+          fi
+
+      # Without this the emulator falls back to software CPU emulation and the suite takes long
+      # enough to hit any sane timeout. /dev/kvm exists on the x86_64 hosted Linux runners, but
+      # it is owned by a group the runner user is not in, so it has to be opened up first --
+      # GitHub's own hardware-acceleration changelog prescribes exactly this.
+      - name: Enable KVM
+        run: |
+          echo "arch:          $(uname -m)"
+          echo "cpu virt flag: $(grep -cE '(vmx|svm)' /proc/cpuinfo || true) core(s)"
+          echo "kvm modules:   $(lsmod | grep -c kvm || true)"
+          echo "user/groups:   $(id)"
+          ls -l /dev/kvm || echo "/dev/kvm does not exist on this runner"
+
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # `udevadm trigger` queues the event and returns; it does not wait for the rule to be
+          # applied. The first run of this job checked 75ms later, saw the old root:kvm 0660 node
+          # and failed -- not a missing accelerator, just a race with udev. settle waits for the
+          # queue, and the loop covers the case where settle returns before the mode lands.
+          sudo udevadm settle --timeout=30 || true
+          for _ in $(seq 1 15); do
+            [ -w /dev/kvm ] && break
+            sleep 1
+          done
+          ls -l /dev/kvm || true
+
+          # Fail here, loudly, rather than forty minutes later in a software-emulated run: an
+          # API 36 x86_64 image without KVM is slow enough that the job's own timeout becomes the
+          # result, which reads as flakiness rather than as the missing accelerator it is.
+          test -w /dev/kvm || {
+            echo "::error::/dev/kvm is not writable -- no hardware acceleration. See the"
+            echo "::error::diagnostics above: no device node at all means this runner has no"
+            echo "::error::nested virtualization, which is a runner-image question, not a"
+            echo "::error::permissions one."
+            exit 1
+          }
+          echo "/dev/kvm is writable"
+
+      # android-36/default/x86_64 deliberately, not google_apis: it is the image this suite was
+      # validated against locally, it boots faster, and nothing in androidTest touches Play
+      # services. The consequence is that FCM delivery cannot be exercised here -- it needs a
+      # Play-services image, and in practice a physical device; that is recorded as a known gap
+      # rather than papered over with a heavier image that still would not prove it.
+      - name: Install the API 36 system image
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "system-images;android-36;default;x86_64" "platform-tools" "platforms;android-36"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+
+      - name: Create the AVD
+        run: |
+          # avdmanager and the emulator must agree on where the AVD lives, and the runner's
+          # default is not $HOME/.android/avd: the first attempt created the AVD successfully and
+          # then failed appending to a config.ini under a path that did not exist. Pinning
+          # ANDROID_AVD_HOME here and in GITHUB_ENV, so the boot step inherits it, removes the
+          # guess rather than hardcoding whichever path this image happens to use.
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+
+          # --device pixel_6 matters, and not for fidelity's sake. Without it avdmanager picks its
+          # own small default profile, and on that screen eleven tests failed with "The component
+          # is not displayed" -- the nodes existed, they were simply below the fold. These tests
+          # were written and validated against a phone, and pixel_6 (1080x2400, density 420) is
+          # the exact profile of the local AVD they pass on. Matching it is the fix; relaxing the
+          # assertions to suit an arbitrary smaller screen would be weakening them.
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name ci_api36 --package "system-images;android-36;default;x86_64" \
+            --device pixel_6 --force
+
+          config="$ANDROID_AVD_HOME/ci_api36.avd/config.ini"
+          if [ ! -f "$config" ]; then
+            echo "::error::avdmanager reported success but wrote no config.ini at $config"
+            find "$HOME" -name config.ini -path '*avd*' 2>/dev/null || true
+            exit 1
+          fi
+          # The default data partition is too small to hold the app, the test APK and a run's
+          # worth of logs comfortably; a full partition shows up as an opaque INSTALL_FAILED.
+          {
+            echo "disk.dataPartition.size=6G"
+            echo "hw.ramSize=4096"
+          } >> "$config"
+
+      # -gpu swiftshader_indirect because a hosted runner has no GPU to pass through; locally the
+      # same AVD needs -gpu host and stalls on swiftshader, which is a Windows/WHPX quirk and not
+      # a property of the image.
+      #
+      # -no-snapshot: boot clean every time. A cached snapshot would cut ~2 minutes, but a
+      # snapshot restored across a system-image or AVD-config change is the classic source of
+      # "passes in CI for reasons nobody can reproduce", and two minutes is not worth owning that
+      # failure mode. Revisit if the job's runtime becomes the constraint.
+      - name: Boot the emulator
+        run: |
+          nohup emulator -avd ci_api36 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+            -gpu swiftshader_indirect -camera-back none -camera-front none \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          timeout 600 bash -c \
+            'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 3; done' \
+            || { echo "::error::emulator did not finish booting within 10 minutes"; tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell wm dismiss-keyguard || true
+          # Compose drives its own test clock, but the window and activity transitions around it
+          # are the platform's, and on a software-rendered emulator they are slow enough to make
+          # a first assertion race the screen it is asserting on.
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          # Recorded because the screen is what the assertions depend on: the first run of this
+          # job used avdmanager's default profile and eleven tests failed purely because their
+          # targets were off the bottom of it. If that ever recurs, these two lines say so
+          # immediately instead of sending someone hunting for a Compose bug.
+          echo "api level: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          adb shell wm size
+          adb shell wm density
+
+      # Started before the tests so a crash inside the app under test is in the artifact rather
+      # than inferred from a dead assertion. -c first, so the buffer holds this run and not the
+      # boot.
+      - name: Start capturing logcat
+        run: |
+          adb logcat -c
+          nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat.txt" 2>&1 &
+
+      # Dev flavor only, and that is a decision rather than an omission. androidTest is a single
+      # flavor-independent source set, so connectedProdDebugAndroidTest runs byte-identical tests
+      # against a build differing only in applicationId suffix and two BuildConfig fields. What it
+      # would cost in CI is roughly a second emulator's worth of wall clock for a second copy of
+      # the same assertions.
+      #
+      # The flavor-specific risk actually worth covering -- prod resources, manifest merge, R8 --
+      # is already covered by the `build` job, which assembles both debug flavors, runs both
+      # flavors' unit tests, and builds the prod release bundle.
+      #
+      # There is also a forward-looking reason. PROD_API_BASE_URL is currently unset and defaults
+      # to a reserved .invalid domain that cannot resolve, so prod instrumentation is harmless
+      # today -- but the moment a real production URL is configured, a prod-flavor device run
+      # becomes a CI job pointed at production. Keeping this on dev means that day needs no
+      # decision. Revisit if prod ever grows its own androidTest source set.
+      - name: Instrumentation tests (dev flavor)
+        run: ./gradlew connectedDevDebugAndroidTest
+
+      # always(), because the failing run is the one whose report is worth having. The HTML
+      # report alongside the XML carries the per-test failure text and stack traces that the
+      # console line ("6 tests failed") does not.
+      - name: Upload instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: instrumentation-test-results
+          path: |
+            app/build/outputs/androidTest-results/connected/**/*.xml
+            app/build/reports/androidTests/connected/**
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload emulator and device logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: instrumentation-device-logs
+          path: |
+            ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/emulator.log
+          retention-days: 7
+          if-no-files-found: warn

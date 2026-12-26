@@ -13,6 +13,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** This app's only FloatingActionButton usage -- a thin wrapper so every future FAB stays
@@ -55,7 +57,7 @@ fun PrimaryButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = MinButtonHeight),
+        modifier = modifier.defaultMinSize(minHeight = MinButtonHeight).nameWhileLoading(text, loading),
         enabled = enabled && !loading,
     ) {
         if (loading) {
@@ -74,6 +76,22 @@ fun PrimaryButton(
     }
 }
 
+/**
+ * Keeps [text] as the button's accessible name for as long as the spinner is standing in for it.
+ *
+ * Swapping the label for a spinner is the right thing to show, but it took the button's name with
+ * it: with no label there is no text to read, so TalkBack announced the whole control as
+ * "disabled" and nothing more. On a screen with two or three actions -- a note dialog's Save and
+ * Cancel, a form's submit beside its stage picker -- a screen-reader user could not tell which
+ * button had gone busy, or even that the one they pressed was the one now working.
+ *
+ * Set only while loading, and deliberately so: a content description sitting alongside a visible
+ * label is read *in place of* it by some screen readers and in addition to it by others, and
+ * neither is an improvement on the label alone. The idle button already has its name.
+ */
+private fun Modifier.nameWhileLoading(text: String, loading: Boolean): Modifier =
+    if (loading) semantics { contentDescription = text } else this
+
 @Composable
 fun SecondaryButton(
     text: String,
@@ -90,7 +108,7 @@ fun SecondaryButton(
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = MinButtonHeight),
+        modifier = modifier.defaultMinSize(minHeight = MinButtonHeight).nameWhileLoading(text, loading),
         enabled = enabled && !loading,
     ) {
         if (loading) {

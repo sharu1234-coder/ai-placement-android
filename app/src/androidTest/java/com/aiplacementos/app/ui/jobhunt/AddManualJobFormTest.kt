@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -124,9 +125,21 @@ class AddManualJobFormTest {
 
     @Test
     fun theButtonCannotBeTappedTwiceWhileARequestIsInFlight() {
-        show(AddManualJobUiState(title = "Data Engineer", isSubmitting = true))
+        var submits = 0
+        show(AddManualJobUiState(title = "Data Engineer", isSubmitting = true), onSubmit = { submits++ })
 
-        composeRule.onNodeWithText("Adding...").assertIsNotEnabled()
+        // The redesign (3ad14db) replaced the old `text = if (submitting) "Adding..." else ...`
+        // pattern with PrimaryButton's `loading` flag, which swaps the label for a spinner. So
+        // the button no longer carries its label as on-screen text -- it carries it as the
+        // accessible name, which is what TalkBack reads out and what this now asserts.
+        val button = composeRule.onNodeWithContentDescription("Add to my applications")
+        button.assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("Add to my applications").assertDoesNotExist()
+
+        // The name of this test, asserted rather than implied: a second tap sends nothing.
+        button.performClick()
+
+        assertEquals("a submit already in flight must not be sent twice", 0, submits)
     }
 
     @Test

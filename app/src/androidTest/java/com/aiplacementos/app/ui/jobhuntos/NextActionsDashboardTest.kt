@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -37,6 +38,7 @@ class NextActionsDashboardTest {
 
     private fun show(
         actions: List<NextActionDto>,
+        pipeline: CurrentPipelineDto = CurrentPipelineDto(totalApplications = 5, activeApplications = 3),
         dismissedCount: Int = 0,
         dismissing: Set<String> = emptySet(),
     ) {
@@ -46,7 +48,7 @@ class NextActionsDashboardTest {
             dismissedCount = dismissedCount,
             upcomingInterviews = emptyList(),
             activeReminders = emptyList(),
-            pipeline = CurrentPipelineDto(totalApplications = 5, activeApplications = 3),
+            pipeline = pipeline,
         )
         composeRule.setContent {
             AiPlacementOsTheme {
@@ -116,5 +118,23 @@ class NextActionsDashboardTest {
         show(actions = emptyList(), dismissedCount = 2)
 
         reveal("You're all caught up. 2 dismissed suggestions will come back if anything changes.").assertExists()
+    }
+
+    @Test
+    fun aFirstRunPipelineSaysHowToStartItRatherThanReportingZeroOfZero() {
+        // The state a student sees the very first time they open Job Hunt OS, and the one nothing
+        // asserted: the summary switches from reporting figures to explaining what to do, because
+        // "0 open of 0 applications" is true, useless, and reads like something went wrong.
+        show(actions = emptyList(), pipeline = CurrentPipelineDto(totalApplications = 0, activeApplications = 0))
+
+        reveal("Start your pipeline").assertExists()
+        reveal("Log each role you apply for. Reminders, interview rounds and insights all build on it.")
+            .assertExists()
+        composeRule.onNodeWithText("0 open of 0 applications").assertDoesNotExist()
+        // The counters are still shown -- they are the thing that fills in as the student works,
+        // so hiding them would hide the point of logging anything. StatTile presents itself to a
+        // screen reader as one unit ("Open: 0") rather than as a loose label and number, so that
+        // accessible name is what there is to assert on.
+        composeRule.onNodeWithContentDescription("Open: 0").assertExists()
     }
 }
