@@ -19,6 +19,11 @@ import org.junit.Test
  * during an unrelated edit -- which would restore the original condition exactly, with no test
  * failing to say so. These guards fail instead.
  *
+ * The M4 QA phase added the other half. Compiling those sources proved they still built; it could
+ * not notice that nine of the tests had been asserting copy and labels the 2026-10-19 redesign
+ * changed. Six failed and three passed vacuously, undetected for two months, because nothing ran
+ * them. CI now runs the suite on an emulator, and that job is guarded here too.
+ *
  * They assert on the workflow file rather than on CI behaviour, which is the honest limit of what
  * a unit test can see: they prove the commands are configured, not that a run executed them.
  */
@@ -96,15 +101,36 @@ class ContinuousIntegrationGuardTest {
 
     @Test
     fun `the instrumentation check does not depend on an emulator`() {
-        // Compile-only is the deliberate choice: it closes the gap that let the breakage survive
-        // without adding a hosted emulator to maintain. If someone later adds a real device run
-        // that is an improvement, but it must not be the ONLY check -- an emulator step is
-        // flakier and tends to get disabled, taking the compile guarantee with it.
+        // This guard was written when compile-only was the whole of the check, and it asked that a
+        // later device run must not REPLACE the compile step. That device run now exists (the
+        // `instrumentation` job), and this still holds for the reason originally given: an
+        // emulator step is flakier and tends to get disabled, and the cheap check has to survive
+        // the day it is.
         assertTrue(
             "CI runs instrumentation on a device but no longer compiles it separately. Keep " +
                 "assembleDevDebugAndroidTest as well, so the cheap check survives the day the " +
                 "emulator step is disabled for flakiness.",
             runsTask("assembleDevDebugAndroidTest"),
+        )
+    }
+
+    @Test
+    fun `ci executes the instrumentation suite rather than only compiling it`() {
+        // The other half of the same lesson, and the more expensive one to learn. Compiling these
+        // tests proved they still built; it could not notice that nine of them had been asserting
+        // things that stopped being true at the 2026-10-19 redesign -- six failing outright and
+        // three passing vacuously, for two months, because no runner ever executed them.
+        //
+        // Deleting the emulator job would restore that silence exactly, and a job block is as easy
+        // to drop in an unrelated edit as the single line this file was written to protect. If the
+        // job genuinely has to go, this guard has to be deleted deliberately, in the same commit,
+        // where a reviewer can see the trade being made.
+        assertTrue(
+            "CI no longer RUNS the instrumentation suite. Compiling it is not enough: a test can " +
+                "compile perfectly and assert something that has not been true for months. " +
+                "Restore the connectedDevDebugAndroidTest step, or delete this guard in the same " +
+                "commit and say why.",
+            runsTask("connectedDevDebugAndroidTest"),
         )
     }
 
