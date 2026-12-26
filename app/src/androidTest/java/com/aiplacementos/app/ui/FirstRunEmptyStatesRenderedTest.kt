@@ -152,7 +152,12 @@ class FirstRunEmptyStatesRenderedTest {
             CareerPathHomeScreen(onSelectRole = { choseRole = true }, onOpenDetail = {}, onOpenSaved = {})
         }
 
-        awaitText("Your Career Journey Starts Here")
+        // The redesign (3ad14db) moved this heading into ScreenHeader and shortened it to
+        // "Your Career Journey", with the way forward stated in the subtitle beneath it. Both
+        // are asserted: a heading alone does not tell the student what to do next, and the
+        // subtitle is the part that does.
+        awaitText("Your Career Journey")
+        composeRule.onNodeWithText("Choose a role and get a personalised plan to reach it.").assertIsDisplayed()
         assertNoText("Couldn't load")
         composeRule.onNodeWithText("Create My Career Path").assertIsDisplayed().assertHasClickAction().performClick()
 
@@ -177,9 +182,15 @@ class FirstRunEmptyStatesRenderedTest {
             RoadmapScreen(jdId = 0, onOpenTask = {})
         }
 
-        awaitText("No roadmap yet")
-        composeRule.onNodeWithText("Generate my roadmap").assertIsDisplayed().assertHasClickAction()
+        // The Practice tab's empty state was renamed in the redesign (3ad14db) from "No roadmap
+        // yet"/"Generate my roadmap" to "No practice plan yet"/"Generate my plan" -- a deliberate
+        // change, since the Roadmap tab (PlacementPathScreen, below) is a different thing and the
+        // two empty states previously read identically.
+        awaitText("No practice plan yet")
+        composeRule.onNodeWithText("Generate my plan").assertIsDisplayed().assertHasClickAction()
         assertNoText("Check your connection")
+        // The point of the test: a blind tab visit must not spend an AI call, so the one request
+        // made is the read, and nothing else.
         assertEquals(listOf("GET /roadmap/current"), backend.requests.toList())
     }
 
@@ -190,8 +201,13 @@ class FirstRunEmptyStatesRenderedTest {
             PlacementPathScreen(onOpenTopic = {})
         }
 
-        awaitText("No Roadmap Yet")
-        composeRule.onNodeWithText("Generate My Roadmap").assertIsDisplayed().assertHasClickAction()
+        // Sentence case since the redesign (3ad14db); these assertions were title-cased, and
+        // Compose's text matching is case-sensitive, so they stopped matching silently.
+        awaitText("No roadmap yet")
+        composeRule.onNodeWithText("Generate my roadmap").assertIsDisplayed().assertHasClickAction()
+        // The screen also states the precondition rather than letting the student find out by
+        // tapping -- that sentence is the difference between a dead button and an explained one.
+        composeRule.onNodeWithText("You need a resume on your profile first.").assertIsDisplayed()
         assertNoText("Couldn't load")
     }
 

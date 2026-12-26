@@ -9,8 +9,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -85,7 +88,24 @@ class JobMatchPrepCareerPathLifecycleTest {
         const val JD_ID = 42
         const val PATH_ID = 7
         const val BUTTON = "Add to my Career Path"
-        const val BUSY = "Updating..."
+    }
+
+    /**
+     * The button while its update is in flight.
+     *
+     * Before the redesign (3ad14db) this screen used `text = if (busy) "Updating..." else BUTTON`,
+     * and the busy state was addressed by that label. PrimaryButton's `loading` flag replaced it
+     * with a spinner, so the label is no longer on screen at all and the old lookup matched
+     * nothing -- which is what made this class fail, and what made the vacuous
+     * `onAllNodesWithText("Updating...").assertCountEquals(0)` below pass for the wrong reason.
+     * The busy button is now addressed by its accessible name, which it keeps throughout.
+     */
+    private fun busyButton() = composeRule.onNodeWithContentDescription(BUTTON)
+
+    private fun busyButtons() = composeRule.onAllNodesWithContentDescription(BUTTON)
+
+    private fun waitForBusyButton(timeoutMillis: Long = 10_000) {
+        composeRule.waitUntil(timeoutMillis) { busyButtons().fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Counts the calls the button makes, and can hold one open to model a slow network. */
@@ -278,7 +298,7 @@ class JobMatchPrepCareerPathLifecycleTest {
         // disabled, with the update already done.
         waitForText(BUTTON)
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText(BUSY).assertCountEquals(0)
+        busyButtons().assertCountEquals(0)
         composeRule.onNodeWithText(BUTTON).performScrollTo().assertIsEnabled().assertHasClickAction()
 
         tapUpdate()
@@ -294,10 +314,15 @@ class JobMatchPrepCareerPathLifecycleTest {
         waitForText(BUTTON)
 
         tapUpdate()
-        waitForText(BUSY)
+        waitForBusyButton()
+
+        // The busy button is inert, and the label it replaced is gone -- the student sees a
+        // spinner, not a changed word on a dead button.
+        busyButton().performScrollTo().assertIsNotEnabled()
+        composeRule.onAllNodesWithText(BUTTON).assertCountEquals(0)
 
         // Three more taps on a button the student can see is busy.
-        repeat(3) { composeRule.onNodeWithText(BUSY).performScrollTo().performClick() }
+        repeat(3) { busyButton().performScrollTo().performClick() }
         composeRule.waitForIdle()
 
         assertEquals("a genuinely in-flight update is not duplicated", 1, careers.applyJdCalls.get())

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -109,10 +110,27 @@ class ApplicationNoteEditorTest {
 
     @Test
     fun neitherButtonRespondsWhileTheWriteIsInFlight() {
-        show(NoteDraft(savedJobId = 1, text = "Referred by Priya", isSaving = true))
+        var saves = 0
+        var dismissed = 0
+        show(
+            NoteDraft(savedJobId = 1, text = "Referred by Priya", isSaving = true),
+            onSave = { saves++ },
+            onDismiss = { dismissed++ },
+        )
 
-        composeRule.onNodeWithText("Saving...").assertIsNotEnabled()
+        // Save swaps its label for a spinner while the write is in flight (PrimaryButton's
+        // `loading`, introduced by the redesign 3ad14db), so it is addressed by its accessible
+        // name. Cancel keeps its label -- it is only disabled -- so it is still found by text.
+        val save = composeRule.onNodeWithContentDescription("Save note")
+        save.assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("Save note").assertDoesNotExist()
         composeRule.onNodeWithText("Cancel").assertIsNotEnabled()
+
+        save.performClick()
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        assertEquals("a save already in flight must not be sent twice", 0, saves)
+        assertEquals("the dialog must not be dismissed out from under an in-flight write", 0, dismissed)
     }
 
     @Test
