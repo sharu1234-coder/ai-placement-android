@@ -5,6 +5,7 @@ import com.aiplacementos.app.data.repository.ConversationRepositoryImpl
 import com.aiplacementos.app.data.remote.ConversationsApi
 import android.content.Context
 import com.aiplacementos.app.BuildConfig
+import com.aiplacementos.app.alarm.AlarmArmingAuthRepository
 import com.aiplacementos.app.alarm.AlarmScheduler
 import com.aiplacementos.app.alarm.JobHuntAlarmSync
 import com.aiplacementos.app.alarm.JobHuntNotifications
@@ -244,8 +245,11 @@ class NetworkModule(context: Context) {
         jobHuntAlarms = jobHuntAlarmSync::purge,
     )
 
-    val authRepository: AuthRepository =
-        AuthRepositoryImpl(authApi, tokenStore, localAccountDataCleaner)
+    /** Arms the new account's Job Hunt alarms once a sign-in succeeds -- see the decorator. */
+    val authRepository: AuthRepository = AlarmArmingAuthRepository(
+        delegate = AuthRepositoryImpl(authApi, tokenStore, localAccountDataCleaner),
+        jobHuntAlarms = jobHuntAlarmSync,
+    )
     val profileRepository: ProfileRepository = ProfileRepositoryImpl(usersApi)
     val resumeRepository: ResumeRepository = ResumeRepositoryImpl(resumesApi)
     val atsCheckRepository: AtsCheckRepository = AtsCheckRepositoryImpl(atsCheckApi)

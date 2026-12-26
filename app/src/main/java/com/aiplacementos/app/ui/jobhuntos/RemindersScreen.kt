@@ -56,6 +56,7 @@ fun RemindersScreen(
     val snackbar = remember { SnackbarHostState() }
     var snoozing by rememberSaveable { mutableStateOf<Int?>(null) }
     var cancelling by rememberSaveable { mutableStateOf<Int?>(null) }
+    val exactTiming = rememberExactTiming()
 
     LifecycleResumeEffect(Unit) {
         viewModel.load()
@@ -99,6 +100,9 @@ fun RemindersScreen(
                         contentPadding = PaddingValues(Spacing.md),
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
+                        if (exactTiming.offerFor(hasScheduled = current.reminders.any { it.isActive })) {
+                            item(key = "exact-timing") { ExactTimingNotice(onAllow = exactTiming.request) }
+                        }
                         groups.forEach { group ->
                             item(key = "header-${group.title}") {
                                 SectionHeader(title = group.title, supporting = "${group.reminders.size}")

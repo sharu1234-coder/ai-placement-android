@@ -112,7 +112,7 @@ fun JobHuntHomeScreen(
                         selectedTab = 1
                         onOpenTracker()
                     },
-                    text = { Text("My Applications") },
+                    text = { Text("Job Tracker") },
                 )
                 // A shortcut, not a tab with content here: it opens the pipeline screen and
                 // leaves this screen's selected tab as it was.

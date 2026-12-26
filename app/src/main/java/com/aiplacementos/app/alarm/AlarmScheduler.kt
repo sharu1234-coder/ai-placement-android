@@ -88,10 +88,11 @@ class AlarmScheduler(private val context: Context) : JobHuntAlarmArmer {
      * Deliberately not setAlarmClock. That API is for alarm clocks -- it puts an alarm icon in
      * the status bar and is reserved, by Play policy as much as by meaning, for something the
      * student set to wake them. A reminder to follow up with a recruiter is not that. It is an
-     * exact allow-while-idle alarm when the student has granted exact alarms (for the Placement
-     * Alarm), and otherwise the inexact allow-while-idle variant, which Android may defer by a
-     * few minutes under Doze. A reminder that arrives a few minutes late is a reasonable
-     * trade; asking for a special permission to avoid it is not.
+     * exact allow-while-idle alarm when the student has granted exact alarms, and otherwise the
+     * inexact allow-while-idle variant -- and inexact is not "a few minutes": Android may deliver
+     * it as late as 75% of the lead time, capped at an hour. Measured on Android 16, a reminder
+     * armed three hours out got a one-hour window and fired at its end. So the Job Hunt screens
+     * offer the access wherever something is scheduled; see [ExactTimingAccess].
      *
      * One PendingIntent per (kind, remote id): the data URI makes reminder 5 and interview 5
      * different alarms, and arming again replaces the earlier time instead of adding a second.

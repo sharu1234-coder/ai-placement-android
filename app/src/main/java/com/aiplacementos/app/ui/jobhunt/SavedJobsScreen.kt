@@ -101,7 +101,7 @@ fun SavedJobsScreen(
     Scaffold(
         topBar = {
             DetailTopBar(
-                title = if (trackerMode) "My Applications" else "Saved Jobs",
+                title = if (trackerMode) "Job Tracker" else "Saved Jobs",
                 onBack = onBack,
             )
         },

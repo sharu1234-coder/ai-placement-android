@@ -65,6 +65,7 @@ fun InterviewAgendaScreen(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val exactTiming = rememberExactTiming()
 
     LifecycleResumeEffect(Unit) {
         viewModel.load()
@@ -100,6 +101,14 @@ fun InterviewAgendaScreen(
                         icon = Icons.Filled.EventAvailable,
                     )
                 } else {
+                    // Above the agenda rather than in its list: the week strip scrolls to each
+                    // day's heading by list index, and an extra first item would shift them all.
+                    if (exactTiming.offerFor(hasScheduled = current.interviews.any { it.isUpcoming })) {
+                        ExactTimingNotice(
+                            onAllow = exactTiming.request,
+                            modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
+                        )
+                    }
                     Agenda(current, onOpenInterview)
                 }
             }

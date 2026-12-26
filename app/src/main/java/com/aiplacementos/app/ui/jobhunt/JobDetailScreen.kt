@@ -304,7 +304,7 @@ private fun JobDetailContent(
                 // Says what is true rather than apologising for a missing field: the student
                 // typed this job in, so they already know where to apply.
                 "You added this job yourself, so there's no link to open. Move it through the " +
-                    "stages in My Applications as it progresses."
+                    "stages in Job Tracker as it progresses."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
