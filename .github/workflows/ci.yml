@@ -291,12 +291,28 @@ jobs:
       # GitHub's own hardware-acceleration changelog prescribes exactly this.
       - name: Enable KVM
         run: |
+          echo "arch:          $(uname -m)"
+          echo "cpu virt flag: $(grep -cE '(vmx|svm)' /proc/cpuinfo || true) core(s)"
+          echo "kvm modules:   $(lsmod | grep -c kvm || true)"
+          echo "user/groups:   $(id)"
+          ls -l /dev/kvm || echo "/dev/kvm does not exist on this runner"
+
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          # Fail here, loudly, rather than forty minutes later in a software-emulated test run.
-          test -w /dev/kvm || { echo "::error::/dev/kvm is not writable -- no hardware acceleration"; exit 1; }
+          ls -l /dev/kvm || true
+
+          # Fail here, loudly, rather than forty minutes later in a software-emulated run: an
+          # API 36 x86_64 image without KVM is slow enough that the job's own timeout becomes the
+          # result, which reads as flakiness rather than as the missing accelerator it is.
+          test -w /dev/kvm || {
+            echo "::error::/dev/kvm is not writable -- no hardware acceleration. See the"
+            echo "::error::diagnostics above: no device node at all means this runner has no"
+            echo "::error::nested virtualization, which is a runner-image question, not a"
+            echo "::error::permissions one."
+            exit 1
+          }
           echo "/dev/kvm is writable"
 
       # android-36/default/x86_64 deliberately, not google_apis: it is the image this suite was
