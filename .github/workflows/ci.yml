@@ -348,8 +348,15 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
 
+          # --device pixel_6 matters, and not for fidelity's sake. Without it avdmanager picks its
+          # own small default profile, and on that screen eleven tests failed with "The component
+          # is not displayed" -- the nodes existed, they were simply below the fold. These tests
+          # were written and validated against a phone, and pixel_6 (1080x2400, density 420) is
+          # the exact profile of the local AVD they pass on. Matching it is the fix; relaxing the
+          # assertions to suit an arbitrary smaller screen would be weakening them.
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --name ci_api36 --package "system-images;android-36;default;x86_64" --force
+            --name ci_api36 --package "system-images;android-36;default;x86_64" \
+            --device pixel_6 --force
 
           config="$ANDROID_AVD_HOME/ci_api36.avd/config.ini"
           if [ ! -f "$config" ]; then
@@ -389,7 +396,13 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          adb shell getprop ro.build.version.sdk
+          # Recorded because the screen is what the assertions depend on: the first run of this
+          # job used avdmanager's default profile and eleven tests failed purely because their
+          # targets were off the bottom of it. If that ever recurs, these two lines say so
+          # immediately instead of sending someone hunting for a Compose bug.
+          echo "api level: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          adb shell wm size
+          adb shell wm density
 
       # Started before the tests so a crash inside the app under test is in the artifact rather
       # than inferred from a dead assertion. -c first, so the buffer holds this run and not the
