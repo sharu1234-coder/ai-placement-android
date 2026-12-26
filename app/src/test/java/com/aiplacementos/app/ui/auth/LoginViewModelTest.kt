@@ -39,6 +39,23 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `login with a malformed email says what to fix instead of showing 422`() {
+        // The backend rejects a bad address at validation, before it looks at the password, and
+        // this screen does not validate the address itself -- so a typo arrived as the bare
+        // "Login failed (422)", which names a number and not the field to correct.
+        val repository = FakeAuthRepository().apply {
+            loginResult = Result.failure(httpException(422))
+        }
+        val viewModel = LoginViewModel(repository)
+
+        viewModel.login("student@@example", "supersecret123")
+
+        val state = viewModel.uiState.value
+        assertTrue(state is UiState.Error)
+        assertEquals("Enter a valid email address", (state as UiState.Error).message)
+    }
+
+    @Test
     fun `login with a non-401 server error surfaces the status code`() {
         val repository = FakeAuthRepository().apply {
             loginResult = Result.failure(httpException(500))

@@ -23,7 +23,18 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 _uiState.value = UiState.Success(Unit)
             } catch (e: HttpException) {
                 _uiState.value = UiState.Error(
-                    if (e.code() == 401) "Incorrect email or password" else "Login failed (${e.code()})"
+                    when (e.code()) {
+                        401 -> "Incorrect email or password"
+                        // The backend's LoginRequest declares `email: EmailStr` and an
+                        // unconstrained `password: str`, so a 422 here can only be a malformed
+                        // address -- and this screen does no client-side email validation, which
+                        // makes a typo in the address the ordinary way to reach it. It used to
+                        // surface as the bare "Login failed (422)": accurate, and no help at all
+                        // in finding the typo. SignupViewModel already maps 422 to the thing to
+                        // fix; this is the same convention on the other door.
+                        422 -> "Enter a valid email address"
+                        else -> "Login failed (${e.code()})"
+                    }
                 )
             } catch (e: Exception) {
                 _uiState.value = UiState.Error(e.toUserMessage("sign you in"))
