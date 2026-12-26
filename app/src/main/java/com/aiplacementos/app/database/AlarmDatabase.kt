@@ -8,10 +8,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.migration.Migration
 import com.aiplacementos.app.database.dao.AlarmConfigDao
 import com.aiplacementos.app.database.dao.ChallengeDao
+import com.aiplacementos.app.database.dao.JobHuntAlarmDao
 import com.aiplacementos.app.database.dao.NotificationDao
 import com.aiplacementos.app.database.entity.AlarmConfigEntity
 import com.aiplacementos.app.database.entity.ChallengeEntity
 import com.aiplacementos.app.database.entity.ChallengeQuestionEntity
+import com.aiplacementos.app.database.entity.JobHuntAlarmEntity
 import com.aiplacementos.app.database.entity.NotificationEntity
 
 /**
@@ -27,14 +29,16 @@ import com.aiplacementos.app.database.entity.NotificationEntity
         ChallengeEntity::class,
         ChallengeQuestionEntity::class,
         NotificationEntity::class,
+        JobHuntAlarmEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmConfigDao(): AlarmConfigDao
     abstract fun challengeDao(): ChallengeDao
     abstract fun notificationDao(): NotificationDao
+    abstract fun jobHuntAlarmDao(): JobHuntAlarmDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -58,6 +62,27 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
+        /** M4 Phase 3: the Job Hunt OS alarm mirror. Purely additive -- a new table, nothing
+         * existing touched -- and byte-for-byte the statement Room generates for
+         * [JobHuntAlarmEntity], so the post-migration schema check passes. */
+        internal const val CREATE_JOB_HUNT_ALARMS =
+            "CREATE TABLE IF NOT EXISTS `job_hunt_alarms` (" +
+                "`kind` TEXT NOT NULL, " +
+                "`remoteId` INTEGER NOT NULL, " +
+                "`applicationId` INTEGER NOT NULL, " +
+                "`triggerAtMillis` INTEGER NOT NULL, " +
+                "`eventAtMillis` INTEGER NOT NULL, " +
+                "`title` TEXT NOT NULL, " +
+                "`subtitle` TEXT NOT NULL, " +
+                "`notificationState` TEXT NOT NULL, " +
+                "PRIMARY KEY(`kind`, `remoteId`))"
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(CREATE_JOB_HUNT_ALARMS)
+            }
+        }
+
         @Volatile
         private var instance: AlarmDatabase? = null
 
@@ -67,7 +92,7 @@ abstract class AlarmDatabase : RoomDatabase() {
                     context.applicationContext,
                     AlarmDatabase::class.java,
                     "placement_alarm.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }

@@ -6,6 +6,12 @@ import com.aiplacementos.app.data.remote.ConversationsApi
 import android.content.Context
 import com.aiplacementos.app.BuildConfig
 import com.aiplacementos.app.alarm.AlarmScheduler
+import com.aiplacementos.app.alarm.JobHuntAlarmSync
+import com.aiplacementos.app.alarm.JobHuntNotifications
+import com.aiplacementos.app.alarm.WorkManagerJobHuntSyncScheduler
+import com.aiplacementos.app.data.remote.JobApplicationsApi
+import com.aiplacementos.app.data.repository.JobApplicationsRepositoryImpl
+import com.aiplacementos.app.domain.repository.JobApplicationsRepository
 import com.aiplacementos.app.data.local.LocalAccountDataCleaner
 import com.aiplacementos.app.data.local.PendingOperationStore
 import com.aiplacementos.app.data.remote.ActionsApi
@@ -120,6 +126,8 @@ import com.aiplacementos.app.voice.realtime.RealtimeVoiceSession
 import com.aiplacementos.app.voice.realtime.VoiceAgentMode
 import com.aiplacementos.app.voice.realtime.WebSocketRealtimeTransport
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -205,12 +213,36 @@ class NetworkModule(context: Context) {
     private val recruiterAttackApi: RecruiterAttackApi = retrofit.create()
     private val careerDecisionApi: CareerDecisionApi = retrofit.create()
     private val arenaApi: ArenaApi = retrofit.create()
+    private val jobApplicationsApi: JobApplicationsApi = retrofit.create()
 
     private val alarmDatabase = AlarmDatabase.getInstance(context)
 
+    val jobApplicationsRepository: JobApplicationsRepository = JobApplicationsRepositoryImpl(jobApplicationsApi)
+
+    /**
+     * Job Hunt OS alarms (M4 Phase 3). One instance per process, because its lock is what keeps
+     * an alarm firing, a reconcile and a notification action from interleaving their writes.
+     * Its scope outlives every screen on purpose: a reconcile started on resume must be allowed
+     * to finish after the student navigates away.
+     */
+    val jobHuntAlarmSync = JobHuntAlarmSync(
+        repository = jobApplicationsRepository,
+        dao = alarmDatabase.jobHuntAlarmDao(),
+        armer = alarmScheduler,
+        notifier = JobHuntNotifications(appContext),
+        syncScheduler = WorkManagerJobHuntSyncScheduler(appContext),
+        isSignedIn = { tokenStore.currentAccessToken() != null },
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    )
+
     /** Shared by logout and account deletion so both empty the same tables -- see the class
      * doc for why local data is purged rather than scoped by user id. */
-    val localAccountDataCleaner = LocalAccountDataCleaner(alarmDatabase, alarmScheduler, pendingOperationStore)
+    val localAccountDataCleaner = LocalAccountDataCleaner(
+        alarmDatabase,
+        alarmScheduler,
+        pendingOperationStore,
+        jobHuntAlarms = jobHuntAlarmSync::purge,
+    )
 
     val authRepository: AuthRepository =
         AuthRepositoryImpl(authApi, tokenStore, localAccountDataCleaner)

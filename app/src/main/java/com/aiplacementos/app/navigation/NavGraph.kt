@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -81,6 +82,16 @@ import com.aiplacementos.app.ui.jobhunt.JobFilters
 import com.aiplacementos.app.ui.jobhunt.ReadinessGapDestination
 import com.aiplacementos.app.ui.jobhunt.SkillMatchAnalysisScreen
 import com.aiplacementos.app.ui.jobhunt.JobHuntSetupScreen
+import com.aiplacementos.app.ui.jobhuntos.ApplicationDetailScreen
+import com.aiplacementos.app.ui.jobhuntos.ApplicationEditorScreen
+import com.aiplacementos.app.ui.jobhuntos.ApplicationsListScreen
+import com.aiplacementos.app.ui.jobhuntos.InsightsScreen
+import com.aiplacementos.app.ui.jobhuntos.InterviewAgendaScreen
+import com.aiplacementos.app.ui.jobhuntos.InterviewDetailScreen
+import com.aiplacementos.app.ui.jobhuntos.InterviewEditorScreen
+import com.aiplacementos.app.ui.jobhuntos.PipelineDashboardScreen
+import com.aiplacementos.app.ui.jobhuntos.ReminderEditorScreen
+import com.aiplacementos.app.ui.jobhuntos.RemindersScreen
 import com.aiplacementos.app.ui.jobhunt.SavedSearchesScreen
 import com.aiplacementos.app.ui.jobhunt.SavedJobsScreen
 import com.aiplacementos.app.ui.skillpassport.SkillPassportDetailScreen
@@ -1053,6 +1064,7 @@ fun NavGraph(navController: NavHostController) {
                 onAddManualJob = { navController.navigate(Screen.JobHuntAddManual.route) },
                 onOpenResumeUpload = { navController.navigate(Screen.ProfileResumeUpload.route) },
                 onOpenSubscriptions = { navController.navigate(Screen.Subscriptions.route) },
+                onOpenPipeline = { navController.navigate(Screen.JobHuntPipeline.route) },
             )
         }
         composable(Screen.JobHuntSetup.route) {
@@ -1219,6 +1231,141 @@ fun NavGraph(navController: NavHostController) {
             )
         }
 
+        // Job Hunt OS (M4 Phase 3): the application pipeline. Each of these screens owns a
+        // Scaffold with its own DetailTopBar, so they are plain composables given onBack.
+        composable(Screen.JobHuntPipeline.route) {
+            PipelineDashboardScreen(
+                onBack = { navController.popBackStack() },
+                onOpenApplication = { id -> navController.navigate(jobApplicationDetailRoute(id)) },
+                onOpenInterview = { id -> navController.navigate(jobInterviewDetailRoute(id)) },
+                onOpenApplications = { navController.navigate(Screen.JobApplications.route) },
+                onNewApplication = { navController.navigate(Screen.JobApplicationCreate.route) },
+                onOpenReminders = { navController.navigate(Screen.JobHuntReminders.route) },
+                onOpenInterviews = { navController.navigate(Screen.JobHuntInterviewAgenda.route) },
+                onOpenInsights = { navController.navigate(Screen.JobHuntInsights.route) },
+            )
+        }
+        composable(Screen.JobApplications.route) {
+            ApplicationsListScreen(
+                onBack = { navController.popBackStack() },
+                onOpenApplication = { id -> navController.navigate(jobApplicationDetailRoute(id)) },
+                onNewApplication = { navController.navigate(Screen.JobApplicationCreate.route) },
+            )
+        }
+        composable(Screen.JobApplicationCreate.route) {
+            ApplicationEditorScreen(
+                applicationId = null,
+                onBack = { navController.popBackStack() },
+                // The form is a step, not a place: the application it created replaces it, so
+                // Back from the new application does not land in a filled-in form.
+                onSaved = { id ->
+                    navController.navigate(jobApplicationDetailRoute(id)) {
+                        popUpTo(Screen.JobApplicationCreate.route) { inclusive = true }
+                    }
+                },
+            )
+        }
+        composable(
+            Screen.JobApplicationDetail.route,
+            arguments = listOf(navArgument("applicationId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            val applicationId = backStackEntry.arguments?.getInt("applicationId") ?: 0
+            ApplicationDetailScreen(
+                applicationId = applicationId,
+                onBack = { navController.popBackStack() },
+                onEdit = { navController.navigate(jobApplicationEditRoute(applicationId)) },
+                onAddReminder = { navController.navigate(jobApplicationReminderEditorRoute(applicationId)) },
+                onEditReminder = { reminderId ->
+                    navController.navigate(jobApplicationReminderEditorRoute(applicationId, reminderId))
+                },
+                onScheduleInterview = { navController.navigate(jobApplicationInterviewEditorRoute(applicationId)) },
+                onOpenInterview = { interviewId -> navController.navigate(jobInterviewDetailRoute(interviewId)) },
+            )
+        }
+        composable(
+            Screen.JobApplicationEdit.route,
+            arguments = listOf(navArgument("applicationId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            ApplicationEditorScreen(
+                applicationId = backStackEntry.arguments?.getInt("applicationId") ?: 0,
+                onBack = { navController.popBackStack() },
+                onSaved = { navController.popBackStack() },
+            )
+        }
+        composable(
+            Screen.JobApplicationReminderEditor.route,
+            arguments = listOf(
+                navArgument("applicationId") { type = NavType.IntType },
+                navArgument("reminderId") { type = NavType.IntType },
+            ),
+        ) { backStackEntry ->
+            ReminderEditorScreen(
+                applicationId = backStackEntry.arguments?.getInt("applicationId") ?: 0,
+                // 0 is "a new reminder" -- see jobApplicationReminderEditorRoute.
+                reminderId = backStackEntry.arguments?.getInt("reminderId")?.takeIf { it > 0 },
+                onBack = { navController.popBackStack() },
+                onSaved = { navController.popBackStack() },
+            )
+        }
+        composable(
+            Screen.JobApplicationInterviewEditor.route,
+            arguments = listOf(
+                navArgument("applicationId") { type = NavType.IntType },
+                navArgument("interviewId") { type = NavType.IntType },
+            ),
+        ) { backStackEntry ->
+            InterviewEditorScreen(
+                applicationId = backStackEntry.arguments?.getInt("applicationId") ?: 0,
+                // 0 is "schedule a new round" -- see jobApplicationInterviewEditorRoute.
+                interviewId = backStackEntry.arguments?.getInt("interviewId")?.takeIf { it > 0 },
+                onBack = { navController.popBackStack() },
+                onSaved = { navController.popBackStack() },
+            )
+        }
+        composable(
+            Screen.JobInterviewDetail.route,
+            arguments = listOf(navArgument("interviewId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            val interviewId = backStackEntry.arguments?.getInt("interviewId") ?: 0
+            InterviewDetailScreen(
+                interviewId = interviewId,
+                onBack = { navController.popBackStack() },
+                onEdit = { applicationId ->
+                    navController.navigate(jobApplicationInterviewEditorRoute(applicationId, interviewId))
+                },
+                onOpenApplication = { applicationId ->
+                    // Opened from that application's own page: go back to it rather than
+                    // stacking a second copy of it.
+                    val previous = navController.previousBackStackEntry
+                    if (previous?.destination?.route == Screen.JobApplicationDetail.route &&
+                        previous.arguments?.getInt("applicationId") == applicationId
+                    ) {
+                        navController.popBackStack()
+                    } else {
+                        navController.navigate(jobApplicationDetailRoute(applicationId))
+                    }
+                },
+            )
+        }
+        composable(Screen.JobHuntReminders.route) {
+            RemindersScreen(
+                onBack = { navController.popBackStack() },
+                onOpenApplication = { id -> navController.navigate(jobApplicationDetailRoute(id)) },
+                onEditReminder = { applicationId, reminderId ->
+                    navController.navigate(jobApplicationReminderEditorRoute(applicationId, reminderId))
+                },
+            )
+        }
+        composable(Screen.JobHuntInterviewAgenda.route) {
+            InterviewAgendaScreen(
+                onBack = { navController.popBackStack() },
+                onOpenInterview = { id -> navController.navigate(jobInterviewDetailRoute(id)) },
+            )
+        }
+        composable(Screen.JobHuntInsights.route) {
+            InsightsScreen(onBack = { navController.popBackStack() })
+        }
+
         composable(Screen.ProjectBuilderList.route) {
             ProjectBuilderListScreen(
                 onBack = { navController.popBackStack() },
@@ -1350,6 +1497,19 @@ fun NavGraph(navController: NavHostController) {
                 onOpenPrivacy = { navController.navigate(Screen.Privacy.route) },
                 onOpenTerms = { navController.navigate(Screen.Terms.route) },
             )
+        }
+    }
+
+    // A tapped Job Hunt notification opens its application. The id only says which page to
+    // open: that page loads it through the API, which answers 404 for an application this
+    // account does not own. A link that arrives signed out is dropped -- its alarms were purged
+    // at sign-out, so it belongs to a session that has ended.
+    val pendingJobHuntLink by JobHuntDeepLinks.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingJobHuntLink) {
+        val applicationId = pendingJobHuntLink ?: return@LaunchedEffect
+        JobHuntDeepLinks.consume(applicationId)
+        if (network.authRepository.isLoggedIn()) {
+            navController.navigate(jobApplicationDetailRoute(applicationId))
         }
     }
 }

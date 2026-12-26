@@ -135,6 +135,12 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Job Hunt OS (M4 Phase 3): a reminder or interview alarm firing, and the Done /
+             Snooze buttons on its notification. Neither has an intent filter and neither is
+             exported, so only this app's own PendingIntents reach them. -->
+        <receiver android:name=".alarm.JobHuntAlarmReceiver" android:exported="false" />
+        <receiver android:name=".alarm.JobHuntReminderActionReceiver" android:exported="false" />
     </application>
 
 </manifest>

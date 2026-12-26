@@ -226,11 +226,17 @@ dependencies {
     implementation(libs.tink.android)
     // Local persistence for the Placement Accountability Alarm (scheduled alarm configs +
     // resumable challenge state) -- the only local DB in the app; everything else stays
-    // backend-fetched-on-demand per the existing architecture. WorkManager is deliberately
-    // not used anywhere in this app -- its granularity is wrong for an exact-time alarm.
+    // backend-fetched-on-demand per the existing architecture. WorkManager never schedules an
+    // alarm here -- its granularity is wrong for an exact-time alarm, which stays AlarmManager's
+    // job (AlarmScheduler).
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    // M4 Phase 3: used for exactly one job, JobHuntSyncWorker -- re-checking a Job Hunt reminder
+    // with the server once a network is available, after its alarm fired offline. That needs a
+    // network constraint that survives process death and reboot, which AlarmManager does not
+    // have. See the version catalog entry for the dependency rationale.
+    implementation(libs.androidx.work.runtime.ktx)
 
     // Firebase: auxiliary services only (FCM, Crashlytics, Analytics, App Check) -- never a
     // replacement for the FastAPI + PostgreSQL backend, which stays the system of record for

@@ -28,6 +28,15 @@ datastorePreferences = "1.1.1"
 # processes cleanly under KSP2. Room's own runtime API surface used here (see data/local/)
 # is unchanged across this range.
 room = "2.8.4"
+# M4 Phase 3 (Job Hunt OS reminders). The one job WorkManager does here is the retry the
+# reminder contract requires when an alarm fires offline: show the notification provisionally,
+# then re-check with the server once a network is available and retract it if the reminder was
+# finished elsewhere. A network constraint that survives process death and reboot is exactly
+# what WorkManager exists for; AlarmManager has no network constraint, and a hand-rolled
+# ConnectivityManager callback dies with the process. 2.12.0 is the current stable release, and
+# its transitive floors (room 2.7, coroutines 1.9, lifecycle 2.6, startup 1.1) all resolve up to
+# the versions this app already pins, so it moves nothing else.
+work = "2.12.0"
 # That "<kotlin-version>-<ksp-release>" rule this comment used to state is no longer how KSP
 # is versioned: KSP moved to its own independent version line at 2.3.0 (the last coupled
 # release was 2.2.21-2.0.5), so the version here deliberately does NOT spell out the Kotlin
@@ -101,6 +110,7 @@ tink-android = { group = "com.google.crypto.tink", name = "tink-android", versio
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 razorpay-checkout = { group = "com.razorpay", name = "checkout", version.ref = "razorpayCheckout" }
 
 [plugins]

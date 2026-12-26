@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.net.toUri
 import com.aiplacementos.app.database.entity.AlarmConfigEntity
 import java.util.Calendar
 
@@ -28,7 +29,7 @@ import java.util.Calendar
  * placement-prep app with an alarm feature). canScheduleExactAlarms() must be checked before
  * every schedule call since the user can revoke the permission at any time after granting it.
  */
-class AlarmScheduler(private val context: Context) {
+class AlarmScheduler(private val context: Context) : JobHuntAlarmArmer {
 
     private val alarmManager: AlarmManager
         get() = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -81,7 +82,59 @@ class AlarmScheduler(private val context: Context) {
         }
     }
 
+    /**
+     * Job Hunt OS (M4 Phase 3): a reminder falling due, or the heads-up before an interview.
+     *
+     * Deliberately not setAlarmClock. That API is for alarm clocks -- it puts an alarm icon in
+     * the status bar and is reserved, by Play policy as much as by meaning, for something the
+     * student set to wake them. A reminder to follow up with a recruiter is not that. It is an
+     * exact allow-while-idle alarm when the student has granted exact alarms (for the Placement
+     * Alarm), and otherwise the inexact allow-while-idle variant, which Android may defer by a
+     * few minutes under Doze. A reminder that arrives a few minutes late is a reasonable
+     * trade; asking for a special permission to avoid it is not.
+     *
+     * One PendingIntent per (kind, remote id): the data URI makes reminder 5 and interview 5
+     * different alarms, and arming again replaces the earlier time instead of adding a second.
+     */
+    override fun armJobHuntAlarm(kind: String, remoteId: Int, triggerAtMillis: Long) {
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            remoteId,
+            jobHuntFireIntent(kind, remoteId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        if (canScheduleExactAlarms()) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        } else {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        }
+    }
+
+    override fun cancelJobHuntAlarm(kind: String, remoteId: Int) {
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            remoteId,
+            jobHuntFireIntent(kind, remoteId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        )
+        pendingIntent?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+        }
+    }
+
+    private fun jobHuntFireIntent(kind: String, remoteId: Int): Intent =
+        Intent(context, JobHuntAlarmReceiver::class.java).apply {
+            action = JobHuntAlarmReceiver.ACTION_FIRE
+            data = jobHuntAlarmUri(kind, remoteId).toUri()
+            putExtra(JobHuntAlarmReceiver.EXTRA_KIND, kind)
+            putExtra(JobHuntAlarmReceiver.EXTRA_REMOTE_ID, remoteId)
+        }
+
     companion object {
+        /** The identity of one Job Hunt alarm's PendingIntent. */
+        fun jobHuntAlarmUri(kind: String, remoteId: Int): String = "aiplacementos-alarm://job-hunt/$kind/$remoteId"
+
         /** Computes the next wall-clock trigger time. repeatDays is a comma-separated set of
          * Calendar.SUNDAY(1)..Calendar.SATURDAY(7); empty means one-shot -- next occurrence
          * of hour:minute, tomorrow if that time has already passed today. */
