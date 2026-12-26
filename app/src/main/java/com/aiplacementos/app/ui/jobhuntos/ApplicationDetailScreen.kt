@@ -101,6 +101,7 @@ fun ApplicationDetailScreen(
     val snackbar = remember { SnackbarHostState() }
     var confirming by remember { mutableStateOf<PendingConfirmation?>(null) }
     var snoozing by rememberSaveable { mutableStateOf<Int?>(null) }
+    val exactTiming = rememberExactTiming()
 
     LifecycleResumeEffect(Unit) {
         viewModel.load()
@@ -147,6 +148,7 @@ fun ApplicationDetailScreen(
             is ApplicationDetailUiState.Ready -> DetailContent(
                 state = current,
                 contentPadding = padding,
+                exactTiming = exactTiming,
                 onMoveTo = { confirming = PendingConfirmation.Status(it) },
                 onAddReminder = onAddReminder,
                 onEditReminder = onEditReminder,
@@ -231,6 +233,7 @@ fun ApplicationDetailScreen(
 private fun DetailContent(
     state: ApplicationDetailUiState.Ready,
     contentPadding: PaddingValues,
+    exactTiming: ExactTimingState,
     onMoveTo: (String) -> Unit,
     onAddReminder: () -> Unit,
     onEditReminder: (Int) -> Unit,
@@ -253,6 +256,11 @@ private fun DetailContent(
         ) {
             item { ApplicationHeader(state, now) }
             item { StatusMoves(status = detail.application.status, enabled = !state.busy, onMoveTo = onMoveTo) }
+
+            val hasScheduled = detail.activeReminders.isNotEmpty() || detail.interviews.any { it.isUpcoming }
+            if (exactTiming.offerFor(hasScheduled)) {
+                item(key = "exact-timing") { ExactTimingNotice(onAllow = exactTiming.request) }
+            }
 
             item {
                 SectionHeader(
