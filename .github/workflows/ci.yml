@@ -360,9 +360,9 @@ jobs:
 
       # Dev flavor only, and that is a decision rather than an omission. androidTest is a single
       # flavor-independent source set, so connectedProdDebugAndroidTest runs byte-identical tests
-      # against a build differing only in applicationId suffix and two BuildConfig fields. It was
-      # run locally on this branch and passed with the same counts; what it costs in CI is roughly
-      # a second emulator's worth of wall clock for a second copy of the same assertions.
+      # against a build differing only in applicationId suffix and two BuildConfig fields. What it
+      # would cost in CI is roughly a second emulator's worth of wall clock for a second copy of
+      # the same assertions.
       #
       # The flavor-specific risk actually worth covering -- prod resources, manifest merge, R8 --
       # is already covered by the `build` job, which assembles both debug flavors, runs both
