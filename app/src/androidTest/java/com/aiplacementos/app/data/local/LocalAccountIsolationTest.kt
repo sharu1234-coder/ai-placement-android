@@ -11,6 +11,8 @@ import com.aiplacementos.app.database.AlarmDatabase
 import com.aiplacementos.app.database.entity.AlarmConfigEntity
 import com.aiplacementos.app.database.entity.ChallengeEntity
 import com.aiplacementos.app.database.entity.ChallengeQuestionEntity
+import com.aiplacementos.app.database.entity.JobHuntAlarmEntity
+import com.aiplacementos.app.database.entity.JobHuntAlarmKind
 import com.aiplacementos.app.database.entity.NotificationEntity
 import com.aiplacementos.app.network.TokenStore
 import kotlinx.coroutines.runBlocking
@@ -94,6 +96,18 @@ class LocalAccountIsolationTest {
                 )
             )
         )
+        // Job Hunt OS (M4 Phase 3): a reminder alarm, whose title is the student's own words.
+        database.jobHuntAlarmDao().upsert(
+            JobHuntAlarmEntity(
+                kind = JobHuntAlarmKind.REMINDER,
+                remoteId = 41,
+                applicationId = 7,
+                triggerAtMillis = 1_700_000_000_000L,
+                eventAtMillis = 1_700_000_000_000L,
+                title = "Follow up with the Acme recruiter",
+                subtitle = "Backend Engineer · Acme",
+            )
+        )
         return alarmId
     }
 
@@ -102,6 +116,7 @@ class LocalAccountIsolationTest {
         database.notificationDao().getUnreadCount(),
         database.challengeDao().getAllInProgress().size,
         database.challengeDao().getQuestions("client-1").size,
+        database.jobHuntAlarmDao().getAll().size,
     )
 
     @Test
@@ -111,7 +126,7 @@ class LocalAccountIsolationTest {
 
         cleaner.purge()
 
-        assertEquals(listOf(0, 0, 0, 0), localRowCounts())
+        assertEquals(listOf(0, 0, 0, 0, 0), localRowCounts())
     }
 
     @Test
@@ -131,7 +146,7 @@ class LocalAccountIsolationTest {
         // absent, both hit this path -- it must not throw.
         cleaner.purge()
 
-        assertEquals(listOf(0, 0, 0, 0), localRowCounts())
+        assertEquals(listOf(0, 0, 0, 0, 0), localRowCounts())
     }
 
     @Test
@@ -141,7 +156,7 @@ class LocalAccountIsolationTest {
         cleaner.purge()
         cleaner.purge()
 
-        assertEquals(listOf(0, 0, 0, 0), localRowCounts())
+        assertEquals(listOf(0, 0, 0, 0, 0), localRowCounts())
     }
 
     @Test

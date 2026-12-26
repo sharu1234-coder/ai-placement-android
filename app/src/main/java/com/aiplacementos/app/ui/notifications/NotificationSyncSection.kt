@@ -25,7 +25,13 @@ fun NotificationSyncSection() {
     val context = LocalContext.current
     val viewModel: NotificationSyncViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { NotificationSyncViewModel(network.notificationSyncRepository, network.notificationRepository) }
+            initializer {
+                NotificationSyncViewModel(
+                    network.notificationSyncRepository,
+                    network.notificationRepository,
+                    network.jobHuntAlarmSync,
+                )
+            }
         },
     )
     val newlySynced by viewModel.newlySynced.collectAsStateWithLifecycle()

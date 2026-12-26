@@ -1,6 +1,7 @@
 package com.aiplacementos.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
+import com.aiplacementos.app.navigation.JobHuntDeepLinks
 import com.aiplacementos.app.navigation.NavGraph
 import com.aiplacementos.app.payment.RazorpayCheckoutBridge
 import com.aiplacementos.app.ui.theme.AiPlacementOsTheme
@@ -33,6 +35,9 @@ class MainActivity :
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionIfNeeded()
+        // A recreated activity (rotation, process restore) re-delivers its original intent; the
+        // tap it carried was already handled the first time.
+        if (savedInstanceState == null) offerJobHuntDeepLink(intent)
         enableEdgeToEdge()
         setContent {
             AiPlacementOsTheme {
@@ -42,6 +47,26 @@ class MainActivity :
                 }
             }
         }
+    }
+
+    // singleTop: a notification tap while the app is open arrives here, not in onCreate.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        offerJobHuntDeepLink(intent)
+    }
+
+    // Job Hunt OS: bring this device's reminder and interview alarms up to date with the server
+    // whenever the app comes forward -- they may have been completed, snoozed or moved on
+    // another device. Throttled inside JobHuntAlarmSync, and a no-op when signed out.
+    override fun onResume() {
+        super.onResume()
+        (application as? AiPlacementApp)?.networkModule?.jobHuntAlarmSync?.requestReconcile()
+    }
+
+    private fun offerJobHuntDeepLink(intent: Intent?) {
+        if (intent == null) return
+        JobHuntDeepLinks.offer(intent.action, intent.getIntExtra(JobHuntDeepLinks.EXTRA_APPLICATION_ID, -1))
     }
 
     // POST_NOTIFICATIONS is only a runtime permission from API 33 (Tiramisu) onward --

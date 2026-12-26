@@ -83,6 +83,8 @@ fun JobHuntHomeScreen(
     onOpenSavedSearches: () -> Unit = {},
     onOpenAlerts: () -> Unit = {},
     onAddManualJob: () -> Unit = {},
+    /** Job Hunt OS (M4): the application pipeline with reminders, interviews and insights. */
+    onOpenPipeline: () -> Unit = {},
 ) {
     val network = networkModule()
     val viewModel: JobHuntHomeViewModel = viewModel(
@@ -111,6 +113,13 @@ fun JobHuntHomeScreen(
                         onOpenTracker()
                     },
                     text = { Text("My Applications") },
+                )
+                // A shortcut, not a tab with content here: it opens the pipeline screen and
+                // leaves this screen's selected tab as it was.
+                Tab(
+                    selected = false,
+                    onClick = onOpenPipeline,
+                    text = { Text("Pipeline") },
                 )
             }
 

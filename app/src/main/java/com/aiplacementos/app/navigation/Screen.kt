@@ -193,6 +193,28 @@ sealed class Screen(val route: String) {
     data object JobHuntTracker : Screen("job-hunt/applications")
     data object JobHuntDetail : Screen("job-hunt/jobs/{listingId}")
 
+    // Job Hunt OS (M4 Phase 3): the formal application pipeline -- JobApplication with its
+    // reminders, interview rounds, analytics and Next Actions. Its own prefix, apart from
+    // "job-hunt/...", because these are a different record from Job Discovery's saved jobs
+    // (the backend's Phase 1 decision 2) and must never be confused with them by a route.
+    data object JobHuntPipeline : Screen("job-hunt-os")
+    data object JobApplications : Screen("job-hunt-os/applications")
+    data object JobApplicationCreate : Screen("job-hunt-os/new-application")
+    data object JobApplicationDetail : Screen("job-hunt-os/applications/{applicationId}")
+    data object JobApplicationEdit : Screen("job-hunt-os/applications/{applicationId}/edit")
+
+    /** reminderId 0 creates a reminder; any other value edits that one. */
+    data object JobApplicationReminderEditor :
+        Screen("job-hunt-os/applications/{applicationId}/reminders/{reminderId}")
+
+    /** interviewId 0 schedules a new round; any other value edits that one. */
+    data object JobApplicationInterviewEditor :
+        Screen("job-hunt-os/applications/{applicationId}/interviews/{interviewId}")
+    data object JobInterviewDetail : Screen("job-hunt-os/interviews/{interviewId}")
+    data object JobHuntReminders : Screen("job-hunt-os/reminders")
+    data object JobHuntInterviewAgenda : Screen("job-hunt-os/interviews")
+    data object JobHuntInsights : Screen("job-hunt-os/insights")
+
     // Skill Passport -- per-skill evidence deep-dive over the same server-side Evidence
     // Engine Career Twin reads. Independent screens/ViewModels; never calls into Career Twin.
     // Professional Presence -- the student's authorised external accounts and what they
@@ -347,3 +369,13 @@ fun voiceAgentRoute(
  */
 fun conversationDetailRoute(conversationId: Int): String =
     "conversation-history/" + conversationId
+
+// Job Hunt OS (M4 Phase 3) routes, built here so the id positions cannot drift from the patterns
+// the graph declares.
+fun jobApplicationDetailRoute(applicationId: Int): String = "job-hunt-os/applications/$applicationId"
+fun jobApplicationEditRoute(applicationId: Int): String = "job-hunt-os/applications/$applicationId/edit"
+fun jobApplicationReminderEditorRoute(applicationId: Int, reminderId: Int = 0): String =
+    "job-hunt-os/applications/$applicationId/reminders/$reminderId"
+fun jobApplicationInterviewEditorRoute(applicationId: Int, interviewId: Int = 0): String =
+    "job-hunt-os/applications/$applicationId/interviews/$interviewId"
+fun jobInterviewDetailRoute(interviewId: Int): String = "job-hunt-os/interviews/$interviewId"

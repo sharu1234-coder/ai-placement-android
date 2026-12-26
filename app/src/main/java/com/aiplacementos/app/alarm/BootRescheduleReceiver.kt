@@ -3,8 +3,11 @@ package com.aiplacementos.app.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
+import com.aiplacementos.app.AiPlacementApp
 import com.aiplacementos.app.database.AlarmDatabase
 import com.aiplacementos.app.network.TokenStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,6 +37,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 rescheduleEnabledAlarms(appContext)
+                rearmJobHuntAlarms(appContext)
             } finally {
                 pendingResult.finish()
             }
@@ -60,6 +64,22 @@ class BootRescheduleReceiver : BroadcastReceiver() {
             val alarms = AlarmDatabase.getInstance(appContext).alarmConfigDao().getAllEnabled()
             alarms.forEach { alarm -> scheduler.scheduleNext(alarm) }
             return alarms.size
+        }
+
+        /**
+         * Job Hunt OS (M4 Phase 3): re-arm reminder and interview alarms from the local mirror,
+         * which needs no network, then queue a network-constrained sync to pick up whatever
+         * changed while the phone was off. JobHuntAlarmSync applies the same signed-in guard
+         * as above. Failures are contained so they can never stop the placement alarms, which
+         * were re-armed first.
+         */
+        internal suspend fun rearmJobHuntAlarms(appContext: Context): Int = try {
+            (appContext as? AiPlacementApp)?.networkModule?.jobHuntAlarmSync?.rearmFromStore() ?: 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("BootRescheduleReceiver", "Job Hunt re-arm failed: ${e.javaClass.simpleName}")
+            0
         }
     }
 }

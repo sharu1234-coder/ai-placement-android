@@ -37,6 +37,20 @@ class LocalAccountDataCleaner(
     private val database: AlarmDatabase,
     private val alarmScheduler: AlarmScheduler,
     private val pendingOperations: PendingOperationStore,
+    /**
+     * Empties the Job Hunt OS alarm mirror: disarms every alarm, takes down every reminder and
+     * interview notification (their titles are the student's own words), and deletes the rows.
+     * The app passes JobHuntAlarmSync.purge, which does this under the same lock a reconcile
+     * writes under, so a reconcile still in flight at logout cannot write a row back after it.
+     * The default does the disarm-and-delete part without that lock or the notifications, for
+     * callers with no sync object -- the instrumented tests of the other tables.
+     */
+    private val jobHuntAlarms: suspend () -> Unit = {
+        database.jobHuntAlarmDao().getAll().forEach { alarm ->
+            runCatching { alarmScheduler.cancelJobHuntAlarm(alarm.kind, alarm.remoteId) }
+        }
+        database.jobHuntAlarmDao().deleteAll()
+    },
 ) {
 
     /**
@@ -58,6 +72,7 @@ class LocalAccountDataCleaner(
         database.challengeDao().deleteAllChallenges()
         alarmConfigDao.deleteAll()
         database.notificationDao().deleteAll()
+        jobHuntAlarms()
         // A generation still finishing belongs to this account too: left behind, the next
         // account would be shown it as "still finishing" and checked against its own path.
         pendingOperations.clearAll()
