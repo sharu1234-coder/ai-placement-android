@@ -301,6 +301,15 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          # `udevadm trigger` queues the event and returns; it does not wait for the rule to be
+          # applied. The first run of this job checked 75ms later, saw the old root:kvm 0660 node
+          # and failed -- not a missing accelerator, just a race with udev. settle waits for the
+          # queue, and the loop covers the case where settle returns before the mode lands.
+          sudo udevadm settle --timeout=30 || true
+          for _ in $(seq 1 15); do
+            [ -w /dev/kvm ] && break
+            sleep 1
+          done
           ls -l /dev/kvm || true
 
           # Fail here, loudly, rather than forty minutes later in a software-emulated run: an
@@ -330,14 +339,30 @@ jobs:
 
       - name: Create the AVD
         run: |
+          # avdmanager and the emulator must agree on where the AVD lives, and the runner's
+          # default is not $HOME/.android/avd: the first attempt created the AVD successfully and
+          # then failed appending to a config.ini under a path that did not exist. Pinning
+          # ANDROID_AVD_HOME here and in GITHUB_ENV, so the boot step inherits it, removes the
+          # guess rather than hardcoding whichever path this image happens to use.
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name ci_api36 --package "system-images;android-36;default;x86_64" --force
+
+          config="$ANDROID_AVD_HOME/ci_api36.avd/config.ini"
+          if [ ! -f "$config" ]; then
+            echo "::error::avdmanager reported success but wrote no config.ini at $config"
+            find "$HOME" -name config.ini -path '*avd*' 2>/dev/null || true
+            exit 1
+          fi
           # The default data partition is too small to hold the app, the test APK and a run's
           # worth of logs comfortably; a full partition shows up as an opaque INSTALL_FAILED.
           {
             echo "disk.dataPartition.size=6G"
             echo "hw.ramSize=4096"
-          } >> "$HOME/.android/avd/ci_api36.avd/config.ini"
+          } >> "$config"
 
       # -gpu swiftshader_indirect because a hosted runner has no GPU to pass through; locally the
       # same AVD needs -gpu host and stalls on swiftshader, which is a Windows/WHPX quirk and not
