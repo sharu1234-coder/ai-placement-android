@@ -51,7 +51,7 @@ import com.aiplacementos.app.ui.theme.successColor
 @Composable
 fun LearningActivityScreen(
     onBack: () -> Unit,
-    onOpenResource: (resourceId: Int, skillName: String) -> Unit,
+    onOpenResource: (resourceId: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val network = networkModule()
@@ -161,8 +161,8 @@ fun LearningActivityScreen(
                                 )
                             }
                             SecondaryButton(
-                                text = "View resources for this skill",
-                                onClick = { onOpenResource(entry.resource.id, entry.resource.skillName) },
+                                text = "Open this resource",
+                                onClick = { onOpenResource(entry.resource.id) },
                                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                             )
                         }

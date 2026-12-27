@@ -67,6 +67,23 @@ class LearningNavigationTest {
     }
 
     @Test
+    fun `the resource detail route a caller builds matches the pattern NavGraph registers`() {
+        assertEquals(
+            fill(Screen.LearningResourceDetail.route, "resourceId" to "7"),
+            learningResourceDetailRoute(7),
+        )
+    }
+
+    @Test
+    fun `the detail route and the skill route cannot be confused for one another`() {
+        // Both begin "learning/resources". The detail route adds a path segment and the skill
+        // route adds a query, so Navigation matches each unambiguously -- but a change that
+        // made the skill a path segment would collide with this id, which is worth pinning.
+        assertFalse(learningResourceDetailRoute(7).contains("?"))
+        assertTrue(learningSkillResourcesRoute("SQL").contains("?"))
+    }
+
+    @Test
     fun `ids survive into their routes and different ids differ`() {
         assertTrue(learningRoleResourcesRoute(512).contains("512"))
         assertTrue(learningTaskResourcesRoute(77).contains("77"))
@@ -185,11 +202,12 @@ class LearningNavigationTest {
     // -- route shapes -----------------------------------------------------------------------
 
     @Test
-    fun `the four learning routes are distinct from one another`() {
+    fun `the five learning routes are distinct from one another`() {
         val routes = listOf(
             Screen.LearningResourcesForSkill.route,
             Screen.LearningResourcesForRole.route,
             Screen.LearningResourcesForTask.route,
+            Screen.LearningResourceDetail.route,
             Screen.LearningActivity.route,
         )
         assertEquals(routes.size, routes.toSet().size)

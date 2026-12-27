@@ -539,6 +539,52 @@ class LearningResourcesViewModelTest {
         assertTrue(vm.busyResourceIds.value.isEmpty())
     }
 
+    // -- one resource on its own ------------------------------------------------------------
+
+    @Test
+    fun `a single resource loads through the detail endpoint`() = runTest(dispatcher) {
+        repository.detailResult = { id -> recommendation(id = id, basis = BASIS_SKILL_ONLY) }
+
+        val vm = viewModel(LearningScope.Resource(7))
+        advanceUntilIdle()
+
+        val data = (vm.uiState.value as UiState.Success).data
+        assertEquals("Resource 7", data.title)
+        assertEquals("SQL", data.subtitle)
+        assertEquals(1, data.recommendations.size)
+        assertEquals(7, data.recommendations.first().resource.id)
+    }
+
+    @Test
+    fun `progress can be set on a resource opened on its own`() = runTest(dispatcher) {
+        repository.detailResult = { id -> recommendation(id = id) }
+        repository.updateProgressResult = { _, state, _ -> progress(state) }
+
+        val vm = viewModel(LearningScope.Resource(7))
+        advanceUntilIdle()
+        vm.setProgress(7, PROGRESS_COMPLETED)
+        advanceUntilIdle()
+
+        // No task context, because a resource reached on its own was not reached from a task.
+        assertEquals(listOf(Triple(7, PROGRESS_COMPLETED, null)), repository.progressWrites)
+        assertEquals(
+            PROGRESS_COMPLETED,
+            (vm.uiState.value as UiState.Success).data.recommendations.first().progress?.state,
+        )
+    }
+
+    @Test
+    fun `a resource that cannot be read is an error with a retry`() = runTest(dispatcher) {
+        // A resource belonging to somebody else is a 404 server-side, which arrives here as an
+        // ordinary failure -- the client never learns whether it existed.
+        repository.detailResult = { throw IOException("not found") }
+
+        val vm = viewModel(LearningScope.Resource(7))
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value is UiState.Error)
+    }
+
     @Test
     fun `progress written before the list arrives changes nothing on screen`() = runTest(dispatcher) {
         repository.skillResult = { throw IOException("offline") }

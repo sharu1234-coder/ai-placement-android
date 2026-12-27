@@ -24,6 +24,16 @@ sealed interface LearningScope {
     data class Skill(val skillName: String) : LearningScope
     data class Role(val roleId: Int) : LearningScope
     data class RoadmapTask(val taskId: Int) : LearningScope
+
+    /**
+     * One resource on its own, by id.
+     *
+     * The detail view is this same screen under a single-resource scope rather than a screen of
+     * its own, because everything it would render -- the card, the verification sentence, the
+     * progress controls, the open action -- already exists here, and a second copy would drift
+     * away from this one the first time either changed.
+     */
+    data class Resource(val resourceId: Int) : LearningScope
 }
 
 data class LearningResourcesData(
@@ -106,6 +116,17 @@ class LearningResourcesViewModel(
                     subtitle = "Curated requirements for this role, most important first",
                     recommendations = body.recommendations,
                     unresourcedSkills = body.unresourcedSkills,
+                ),
+            )
+        }
+
+        is LearningScope.Resource -> {
+            val recommendation = learningRepository.resourceDetail(scope.resourceId)
+            settle(
+                LearningResourcesData(
+                    title = recommendation.resource.title,
+                    subtitle = recommendation.resource.skillName,
+                    recommendations = listOf(recommendation),
                 ),
             )
         }

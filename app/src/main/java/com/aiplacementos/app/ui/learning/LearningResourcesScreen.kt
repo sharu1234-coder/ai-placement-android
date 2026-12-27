@@ -60,8 +60,9 @@ fun LearningResourcesScreen(
 ) {
     val network = networkModule()
     val viewModel: LearningResourcesViewModel = viewModel(
-        // Keyed on the scope so navigating from one skill to another builds a new ViewModel
-        // rather than re-showing the first skill's resources under the second skill's title.
+        // Keyed on the scope. Each route already has its own back-stack entry and so its own
+        // ViewModelStore, which is what actually separates one skill from the next; the key is
+        // belt-and-braces for any future caller that hosts two scopes under one entry.
         key = scope.toString(),
         factory = viewModelFactory {
             initializer { LearningResourcesViewModel(scope, network.learningRepository) }

@@ -1057,11 +1057,20 @@ fun NavGraph(navController: NavHostController) {
                 onBack = { navController.popBackStack() },
             )
         }
+        composable(
+            Screen.LearningResourceDetail.route,
+            arguments = listOf(navArgument("resourceId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            LearningResourcesScreen(
+                scope = LearningScope.Resource(backStackEntry.arguments?.getInt("resourceId") ?: 0),
+                onBack = { navController.popBackStack() },
+            )
+        }
         composable(Screen.LearningActivity.route) {
             LearningActivityScreen(
                 onBack = { navController.popBackStack() },
-                onOpenResource = { _, skillName ->
-                    navController.navigate(learningSkillResourcesRoute(skillName))
+                onOpenResource = { resourceId ->
+                    navController.navigate(learningResourceDetailRoute(resourceId))
                 },
             )
         }

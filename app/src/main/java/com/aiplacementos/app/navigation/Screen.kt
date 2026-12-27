@@ -168,6 +168,7 @@ sealed class Screen(val route: String) {
     data object LearningResourcesForSkill : Screen("learning/resources?skill={skill}")
     data object LearningResourcesForRole : Screen("learning/roles/{roleId}/resources")
     data object LearningResourcesForTask : Screen("learning/roadmap-tasks/{taskId}/resources")
+    data object LearningResourceDetail : Screen("learning/resources/{resourceId}")
     data object LearningActivity : Screen("learning/activity")
 
     // Phase 2D -- "prepare me for THIS job". A persistent target opening (title, company,
@@ -380,6 +381,9 @@ internal fun encodeRouteValue(value: String): String {
 }
 
 fun learningRoleResourcesRoute(roleId: Int): String = "learning/roles/$roleId/resources"
+
+/** One resource on its own. An id, so nothing here needs encoding. */
+fun learningResourceDetailRoute(resourceId: Int): String = "learning/resources/$resourceId"
 
 /** Resources supporting one roadmap task. Ownership of the task is proven server-side. */
 fun learningTaskResourcesRoute(taskId: Int): String = "learning/roadmap-tasks/$taskId/resources"
