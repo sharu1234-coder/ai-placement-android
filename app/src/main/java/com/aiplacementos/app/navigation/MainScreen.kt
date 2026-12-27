@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -185,6 +186,13 @@ fun MainScreen(navController: NavHostController) {
                 },
                 DrawerItem("Placement Alarms", Icons.Filled.Alarm) { navController.navigate(Screen.AlarmList.route) },
                 DrawerItem("Saved Roadmaps", Icons.Filled.History) { navController.navigate(Screen.SavedRoadmaps.route) },
+                // M5.2. The student's own record of what they have read, which is the only
+                // part of the learning feature worth a drawer entry -- resources themselves
+                // are always reached from the skill, role or task that made them relevant,
+                // never from a list of everything in the catalogue.
+                DrawerItem("My Learning", Icons.Filled.MenuBook, badge = "New") {
+                    navController.navigate(Screen.LearningActivity.route)
+                },
             ),
         ),
         // Split out of CAREER (Phase 12): these four are the "build and prove it" verticals --

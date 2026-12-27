@@ -154,6 +154,22 @@ sealed class Screen(val route: String) {
     data object CareerTwin : Screen("career-twin")
     data object CareerStrategy : Screen("career-strategy")
 
+    // Verified Learning Resources (M5.2). Reached from wherever the student noticed the
+    // gap -- a roadmap task, a career-path skill, the Career Strategy bottleneck -- rather
+    // than from a tab of its own. This is not a second learning product competing with the
+    // roadmap; it is the answer to "what do I actually read for this?" offered at the point
+    // the question already comes up, which is why it owns no engine and no readiness of its
+    // own and every screen here links back to the one that sent the student to it.
+    //
+    // The skill travels as a query parameter rather than a path segment, forced by the same
+    // data that forced it on the backend: canonical skill names include "HTML/CSS" and
+    // "CI/CD", and an AI-generated path produces "LangChain / LlamaIndex". See
+    // [learningSkillResourcesRoute].
+    data object LearningResourcesForSkill : Screen("learning/resources?skill={skill}")
+    data object LearningResourcesForRole : Screen("learning/roles/{roleId}/resources")
+    data object LearningResourcesForTask : Screen("learning/roadmap-tasks/{taskId}/resources")
+    data object LearningActivity : Screen("learning/activity")
+
     // Phase 2D -- "prepare me for THIS job". A persistent target opening (title, company,
     // location, posting), distinct from CareerStrategyTarget (a *role* to compare against) and
     // from Job Hunt's SavedJob (an advert the student found, with an application pipeline).
@@ -320,6 +336,53 @@ fun careerPathProjectDetailRoute(pathId: Int, projectId: Int): String = "career-
 fun careerPathResumeConnectionRoute(pathId: Int): String = "career-path/$pathId/resume-connection"
 fun careerPathInterviewPrepRoute(pathId: Int): String = "career-path/$pathId/interview-prep"
 fun careerPathReadinessRoute(pathId: Int): String = "career-path/$pathId/readiness"
+
+/**
+ * Learning resources for one skill, by name (M5.2).
+ *
+ * A query parameter, not a path segment, and the reason is the skill names themselves: the
+ * curated vocabulary contains "HTML/CSS" and "CI/CD", and a model-generated career path
+ * produces names like "LangChain / LlamaIndex". Percent-encoded into a path segment, the
+ * slash is decoded again while the route is matched and the destination is simply never
+ * found -- the student taps a button that goes nowhere. In the query string it survives, and
+ * it is also where the backend moved the same parameter, for the same reason.
+ */
+fun learningSkillResourcesRoute(skill: String): String =
+    "learning/resources?skill=" + encodeRouteValue(skill)
+
+/**
+ * Percent-encodes one value for a route's query string.
+ *
+ * Hand-written rather than delegated to `android.net.Uri.encode` for two reasons. The first
+ * is testability: unit tests here run on the JVM with `isReturnDefaultValues`, where every
+ * framework call returns null, so a route built through Uri.encode cannot be asserted on at
+ * all -- and the encoding is the only part of this route that can go wrong. The second is
+ * that the obvious JVM substitute is wrong: `URLEncoder` writes a space as "+", which
+ * Navigation's decoder does not turn back into a space, so "LangChain / LlamaIndex" would
+ * reach the server with a plus sign in the middle of it.
+ *
+ * Everything outside RFC 3986's unreserved set becomes %XX over the value's UTF-8 bytes, so
+ * a space is %20 and a slash is %2F. Navigation decodes query values before handing them to
+ * the destination, which is what makes the original name arrive intact.
+ */
+internal fun encodeRouteValue(value: String): String {
+    val unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
+    val encoded = StringBuilder(value.length)
+    value.toByteArray(Charsets.UTF_8).forEach { byte ->
+        val asChar = (byte.toInt() and 0xFF).toChar()
+        if (asChar in unreserved) {
+            encoded.append(asChar)
+        } else {
+            encoded.append('%').append("%02X".format(byte.toInt() and 0xFF))
+        }
+    }
+    return encoded.toString()
+}
+
+fun learningRoleResourcesRoute(roleId: Int): String = "learning/roles/$roleId/resources"
+
+/** Resources supporting one roadmap task. Ownership of the task is proven server-side. */
+fun learningTaskResourcesRoute(taskId: Int): String = "learning/roadmap-tasks/$taskId/resources"
 
 // Uri.encode -- a skill name can contain spaces/parentheses (e.g. "Databases (SQL)") which
 // would otherwise break path segmentation, same rationale as atsCheckAnalyzingRoute's targetRole.

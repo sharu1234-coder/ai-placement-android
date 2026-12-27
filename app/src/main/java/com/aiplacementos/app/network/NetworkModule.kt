@@ -28,6 +28,7 @@ import com.aiplacementos.app.data.remote.CareerTwinApi
 import com.aiplacementos.app.data.remote.InterviewsApi
 import com.aiplacementos.app.data.remote.JobHuntApi
 import com.aiplacementos.app.data.remote.JobsApi
+import com.aiplacementos.app.data.remote.LearningApi
 import com.aiplacementos.app.data.remote.LegalApi
 import com.aiplacementos.app.data.remote.MissionApi
 import com.aiplacementos.app.data.remote.NextBestActionApi
@@ -65,6 +66,7 @@ import com.aiplacementos.app.data.repository.MissionRepositoryImpl
 import com.aiplacementos.app.data.repository.NextBestActionRepositoryImpl
 import com.aiplacementos.app.data.repository.NotificationRepositoryImpl
 import com.aiplacementos.app.data.repository.NotificationSyncRepositoryImpl
+import com.aiplacementos.app.data.repository.LearningRepositoryImpl
 import com.aiplacementos.app.data.repository.PlacementAlarmRepositoryImpl
 import com.aiplacementos.app.data.repository.PlacementPathRepositoryImpl
 import com.aiplacementos.app.data.repository.ProfessionalPresenceRepositoryImpl
@@ -101,6 +103,7 @@ import com.aiplacementos.app.domain.repository.MissionRepository
 import com.aiplacementos.app.domain.repository.NextBestActionRepository
 import com.aiplacementos.app.domain.repository.NotificationRepository
 import com.aiplacementos.app.domain.repository.NotificationSyncRepository
+import com.aiplacementos.app.domain.repository.LearningRepository
 import com.aiplacementos.app.domain.repository.PlacementAlarmRepository
 import com.aiplacementos.app.domain.repository.PlacementPathRepository
 import com.aiplacementos.app.domain.repository.ProfessionalPresenceRepository
@@ -193,6 +196,7 @@ class NetworkModule(context: Context) {
     private val interviewsApi: InterviewsApi = retrofit.create()
     private val conversationsApi: ConversationsApi = retrofit.create()
     private val roadmapApi: RoadmapApi = retrofit.create()
+    private val learningApi: LearningApi = retrofit.create()
     private val progressApi: ProgressApi = retrofit.create()
     private val projectBuilderApi: ProjectBuilderApi = retrofit.create()
     private val legalApi: LegalApi = retrofit.create()
@@ -258,6 +262,7 @@ class NetworkModule(context: Context) {
     val assessmentRepository: AssessmentRepository = AssessmentRepositoryImpl(assessmentsApi)
     val interviewRepository: InterviewRepository = InterviewRepositoryImpl(interviewsApi)
     val roadmapRepository: RoadmapRepository = RoadmapRepositoryImpl(roadmapApi)
+    val learningRepository: LearningRepository = LearningRepositoryImpl(learningApi)
     val progressRepository: ProgressRepository = ProgressRepositoryImpl(progressApi)
     val projectBuilderRepository: ProjectBuilderRepository = ProjectBuilderRepositoryImpl(projectBuilderApi)
     val legalRepository: LegalRepository = LegalRepositoryImpl(legalApi)
