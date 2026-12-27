@@ -100,6 +100,14 @@ fun CareerStrategyScreen(
     onSelectRole: () -> Unit,
     onUpgrade: () -> Unit,
     onOpenDestination: (String) -> Unit,
+    /**
+     * Opens verified learning resources for a named skill (M5.2).
+     *
+     * Separate from [onOpenDestination] because it carries a subject: the destination table
+     * maps a bare keyword to a screen, which cannot say *which* skill the student should read
+     * about. Defaulted to a no-op so existing callers and tests are unchanged.
+     */
+    onOpenSkillResources: (skill: String) -> Unit = {},
 ) {
     val network = networkModule()
     val viewModel: CareerStrategyViewModel = viewModel(
@@ -159,6 +167,7 @@ fun CareerStrategyScreen(
             showJobStrategy = listingId != null,
             onUpgrade = onUpgrade,
             onOpenDestination = onOpenDestination,
+            onOpenSkillResources = onOpenSkillResources,
         )
     }
 }
@@ -208,6 +217,7 @@ private fun CareerStrategyContent(
     showJobStrategy: Boolean,
     onUpgrade: () -> Unit,
     onOpenDestination: (String) -> Unit,
+    onOpenSkillResources: (skill: String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -219,7 +229,7 @@ private fun CareerStrategyContent(
 
         strategy.bottleneck?.let { bottleneck ->
             item { BottleneckCard(bottleneck, strategy, onUpgrade) }
-            item { NextActionCard(bottleneck, onOpenDestination) }
+            item { NextActionCard(bottleneck, onOpenDestination, onOpenSkillResources) }
             item { WhySection(bottleneck, strategy, onUpgrade) }
         }
 
@@ -433,7 +443,11 @@ private fun BottleneckCard(
 }
 
 @Composable
-private fun NextActionCard(bottleneck: StrategyBottleneckDto, onOpenDestination: (String) -> Unit) {
+private fun NextActionCard(
+    bottleneck: StrategyBottleneckDto,
+    onOpenDestination: (String) -> Unit,
+    onOpenSkillResources: (skill: String) -> Unit,
+) {
     AppCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -466,6 +480,17 @@ private fun NextActionCard(bottleneck: StrategyBottleneckDto, onOpenDestination:
             onClick = { onOpenDestination(bottleneck.destination) },
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
         )
+        // M5.2 -- offered only when the bottleneck genuinely is a skill. A bottleneck's subject
+        // can be an interview dimension or a resume section, and "learning resources for
+        // Formatting" would be a button with nothing behind it, so the subject_kind the server
+        // already sends is what decides whether this appears at all.
+        if (bottleneck.subjectKind == "skill" && bottleneck.subject.isNotBlank()) {
+            SecondaryButton(
+                text = "Find learning resources",
+                onClick = { onOpenSkillResources(bottleneck.subject) },
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+            )
+        }
     }
 }
 

@@ -32,7 +32,20 @@ import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.theme.Spacing
 
 @Composable
-fun RoadmapTaskDetailScreen(taskId: Int, onBack: () -> Unit, jdId: Int = 0) {
+fun RoadmapTaskDetailScreen(
+    taskId: Int,
+    onBack: () -> Unit,
+    jdId: Int = 0,
+    /**
+     * Opens the verified learning resources for this task (M5.2).
+     *
+     * Defaulted to a no-op so the screen still stands up in a preview or a test that does not
+     * care about it. The card it drives is rendered either way; what it never does is change
+     * the task's status -- reading something and finishing a task are different claims, and
+     * only the buttons below make the second one.
+     */
+    onOpenResources: () -> Unit = {},
+) {
     val network = networkModule()
     val viewModel: RoadmapTaskDetailViewModel = viewModel(
         factory = viewModelFactory {
@@ -61,6 +74,7 @@ fun RoadmapTaskDetailScreen(taskId: Int, onBack: () -> Unit, jdId: Int = 0) {
                 onMarkDone = { viewModel.updateStatus("done") },
                 onMarkPending = { viewModel.updateStatus("pending") },
                 onSkip = { viewModel.updateStatus("skipped") },
+                onOpenResources = onOpenResources,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -73,6 +87,7 @@ private fun TaskDetail(
     onMarkDone: () -> Unit,
     onMarkPending: () -> Unit,
     onSkip: () -> Unit,
+    onOpenResources: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -116,6 +131,23 @@ private fun TaskDetail(
                 text = task.description,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = Spacing.xs),
+            )
+        }
+
+        // M5.2 -- the link from "what to do" to "what to read for it". Placed under the task's
+        // own instructions and above its status actions, which is the order the student works
+        // in: read the task, find material for it, then decide for themselves that it is done.
+        AppCard(modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
+            Text(text = "Learning resources", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Reviewed material for ${task.skillTag}, chosen for this task.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+            SecondaryButton(
+                text = "Find learning resources",
+                onClick = onOpenResources,
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
             )
         }
 

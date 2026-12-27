@@ -94,6 +94,9 @@ import com.aiplacementos.app.ui.jobhuntos.ReminderEditorScreen
 import com.aiplacementos.app.ui.jobhuntos.RemindersScreen
 import com.aiplacementos.app.ui.jobhunt.SavedSearchesScreen
 import com.aiplacementos.app.ui.jobhunt.SavedJobsScreen
+import com.aiplacementos.app.ui.learning.LearningActivityScreen
+import com.aiplacementos.app.ui.learning.LearningResourcesScreen
+import com.aiplacementos.app.ui.learning.LearningScope
 import com.aiplacementos.app.ui.skillpassport.SkillPassportDetailScreen
 import com.aiplacementos.app.ui.skillpassport.SkillPassportScreen
 import com.aiplacementos.app.ui.auth.ForgotPasswordScreen
@@ -519,10 +522,12 @@ fun NavGraph(navController: NavHostController) {
                 navArgument("jdId") { type = NavType.IntType },
             ),
         ) { backStackEntry ->
+            val taskId = backStackEntry.arguments?.getInt("taskId") ?: 0
             RoadmapTaskDetailScreen(
-                taskId = backStackEntry.arguments?.getInt("taskId") ?: 0,
+                taskId = taskId,
                 onBack = { navController.popBackStack() },
                 jdId = backStackEntry.arguments?.getInt("jdId") ?: 0,
+                onOpenResources = { navController.navigate(learningTaskResourcesRoute(taskId)) },
             )
         }
 
@@ -891,6 +896,7 @@ fun NavGraph(navController: NavHostController) {
                 itemId = backStackEntry.arguments?.getInt("itemId") ?: 0,
                 onBack = { navController.popBackStack() },
                 onOpenPractice = { blueprintId -> navController.navigate(testFlowRoute(blueprintId, jdId = 0)) },
+                onOpenResources = { skill -> navController.navigate(learningSkillResourcesRoute(skill)) },
             )
         }
         safeAreaComposable(
@@ -986,6 +992,9 @@ fun NavGraph(navController: NavHostController) {
                 onOpenDestination = { destination ->
                     navController.navigate(careerStrategyDestinationRoute(destination))
                 },
+                onOpenSkillResources = { skill ->
+                    navController.navigate(learningSkillResourcesRoute(skill))
+                },
             )
         }
         backComposable(navController, Screen.CareerStrategyForJob.route,
@@ -1001,6 +1010,67 @@ fun NavGraph(navController: NavHostController) {
                 onUpgrade = { navController.navigate(Screen.Subscriptions.route) },
                 onOpenDestination = { destination ->
                     navController.navigate(careerStrategyDestinationRoute(destination))
+                },
+                onOpenSkillResources = { skill ->
+                    navController.navigate(learningSkillResourcesRoute(skill))
+                },
+            )
+        }
+        // Verified Learning Resources (M5.2). Each screen owns a Scaffold and its own back
+        // action, so these are plain composables like RoadmapTaskDetail rather than
+        // backComposable entries, which would stack a second back bar above the top bar.
+        composable(
+            Screen.LearningResourcesForSkill.route,
+            arguments = listOf(
+                navArgument("skill") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            // Navigation hands back the decoded value, so "HTML%2FCSS" arrives as "HTML/CSS"
+            // and is passed to the API as-is -- Retrofit re-encodes it for the query string.
+            // Nothing in between rewrites the name, which is what keeps a curated skill and a
+            // model-generated one working through the same screen.
+            val skill = backStackEntry.arguments?.getString("skill").orEmpty()
+            LearningResourcesScreen(
+                scope = LearningScope.Skill(skill),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            Screen.LearningResourcesForRole.route,
+            arguments = listOf(navArgument("roleId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            LearningResourcesScreen(
+                scope = LearningScope.Role(backStackEntry.arguments?.getInt("roleId") ?: 0),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            Screen.LearningResourcesForTask.route,
+            arguments = listOf(navArgument("taskId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            LearningResourcesScreen(
+                scope = LearningScope.RoadmapTask(backStackEntry.arguments?.getInt("taskId") ?: 0),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            Screen.LearningResourceDetail.route,
+            arguments = listOf(navArgument("resourceId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            LearningResourcesScreen(
+                scope = LearningScope.Resource(backStackEntry.arguments?.getInt("resourceId") ?: 0),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.LearningActivity.route) {
+            LearningActivityScreen(
+                onBack = { navController.popBackStack() },
+                onOpenResource = { resourceId ->
+                    navController.navigate(learningResourceDetailRoute(resourceId))
                 },
             )
         }
@@ -1545,6 +1615,11 @@ internal fun careerStrategyDestinationRoute(destination: String): String = when 
     "practice" -> Screen.Practice.route
     "project_builder" -> Screen.ProjectBuilderList.route
     "skill_passport" -> Screen.SkillPassport.route
+    // M5.2. A destination the server may name for a learn-type action; it lands on the
+    // student's own learning activity rather than a skill, because the skill the action
+    // referred to does not cross this boundary -- the callers that do know it navigate to
+    // learningSkillResourcesRoute directly.
+    "learning" -> Screen.LearningActivity.route
     "resume_ats" -> Screen.AtsCheckLanding.route
     "interview" -> Screen.MockInterviewCategory.route
     // Added with Career Goals, whose preparation plan names these two modes directly. Both

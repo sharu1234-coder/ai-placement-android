@@ -26,6 +26,7 @@ import com.aiplacementos.app.ui.common.PrimaryButton
 import com.aiplacementos.app.ui.common.SecondaryButton
 import com.aiplacementos.app.ui.common.UiState
 import com.aiplacementos.app.ui.common.networkModule
+import com.aiplacementos.app.ui.learning.LearningResourcesEntryCard
 import com.aiplacementos.app.ui.theme.Spacing
 
 @Composable
@@ -34,6 +35,15 @@ fun CareerPathSkillDetailScreen(
     itemId: Int,
     onBack: () -> Unit,
     onOpenPractice: (blueprintId: Int) -> Unit,
+    /**
+     * Opens the verified learning resources for this skill (M5.2), by name.
+     *
+     * The name is what crosses the boundary rather than an id, because a career path's skill
+     * items are not rows in the curated vocabulary -- a model generated some of them. The
+     * server folds whatever arrives the same way M5.1's vocabulary does, so an unknown skill
+     * is an ordinary empty result and not an error.
+     */
+    onOpenResources: (skill: String) -> Unit = {},
 ) {
     val network = networkModule()
     val viewModel: CareerPathSkillDetailViewModel = viewModel(
@@ -95,6 +105,12 @@ fun CareerPathSkillDetailScreen(
                                 }
                             }
                         }
+                    }
+                    item {
+                        LearningResourcesEntryCard(
+                            skillName = data.item.title,
+                            onOpen = { onOpenResources(data.item.title) },
+                        )
                     }
                     item {
                         if (data.item.status != "completed") {
