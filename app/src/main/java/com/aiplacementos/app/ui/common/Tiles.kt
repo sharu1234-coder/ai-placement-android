@@ -1,10 +1,13 @@
 package com.aiplacementos.app.ui.common
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,8 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -196,6 +201,12 @@ fun StatusPill(
     }
 }
 
+/** The full-width groove a [MetricBar] draws its fill inside. Exposed for the regression test. */
+const val MetricBarTrackTestTag: String = "metric-bar-track"
+
+/** The proportional filled part of a [MetricBar]. Exposed for the regression test. */
+const val MetricBarFillTestTag: String = "metric-bar-fill"
+
 /**
  * A labelled bar: name on the left, value on the right, a track underneath.
  *
@@ -236,21 +247,27 @@ fun MetricBar(
             )
         }
         if (percent != null) {
-            Surface(
+            // Box, not Surface. A Surface propagates its minimum constraints to its content, so a
+            // full-width track handed the fill a tight minimum of the whole width and
+            // `fillMaxWidth(fraction)` coerced every fraction back up to it -- the bar was full at
+            // every value. This is the same track/fill pair Placement Path and Roadmap draw.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .height(6.dp),
-                shape = MaterialTheme.shapes.extraSmall,
-                color = color.copy(alpha = 0.16f),
+                    .height(6.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(color.copy(alpha = 0.16f))
+                    .testTag(MetricBarTrackTestTag),
             ) {
-                Surface(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth(percent.coerceIn(0, 100) / 100f)
-                        .height(6.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = color,
-                ) {}
+                        .fillMaxHeight()
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(color)
+                        .testTag(MetricBarFillTestTag),
+                )
             }
         }
         if (trailing != null) {
