@@ -1,7 +1,7 @@
 package com.aiplacementos.app.ui.onboarding
 
 import com.aiplacementos.app.MainDispatcherRule
-import com.aiplacementos.app.data.remote.PlacementPathDto
+import com.aiplacementos.app.data.remote.PlacementPathGenerationStatusDto
 import com.aiplacementos.app.fakes.FakePlacementPathRepository
 import com.aiplacementos.app.fakes.FakeProfileRepository
 import com.aiplacementos.app.fakes.httpException
@@ -12,14 +12,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-private fun fakePath() = PlacementPathDto(
-    id = 1,
-    status = "active",
-    createdAt = "2026-08-01T00:00:00Z",
-    completedTopics = 0,
-    totalTopics = 1,
-    stages = emptyList(),
-    nextBestAction = null,
+/** What POST /placement-path/generate answers now: the generation started, and nothing else is
+ * true yet. Onboarding deliberately does not wait for it -- see the ViewModel. */
+private fun accepted() = PlacementPathGenerationStatusDto(
+    state = "processing",
+    detail = "Still working on this -- it usually takes a couple of minutes.",
+    pathId = null,
 )
 
 class OnboardingConfirmationViewModelTest {
@@ -30,7 +28,7 @@ class OnboardingConfirmationViewModelTest {
 
     @Test
     fun `the first placement path generation carries a key`() {
-        val pathRepository = FakePlacementPathRepository().apply { generateResult = { fakePath() } }
+        val pathRepository = FakePlacementPathRepository().apply { generateResult = { accepted() } }
         val viewModel = OnboardingConfirmationViewModel(FakeProfileRepository(), pathRepository)
 
         viewModel.createRoadmap {}
@@ -43,7 +41,7 @@ class OnboardingConfirmationViewModelTest {
     fun `completing onboarding failing keeps the generation key for the retry`() {
         // generate() committed; completeOnboarding() did not. Tapping again has to replay the
         // generation the student already paid for, not buy a second one.
-        val pathRepository = FakePlacementPathRepository().apply { generateResult = { fakePath() } }
+        val pathRepository = FakePlacementPathRepository().apply { generateResult = { accepted() } }
         val profileRepository = FakeProfileRepository().apply {
             completeOnboardingResult = Result.failure(java.net.UnknownHostException("reply lost"))
         }
@@ -58,7 +56,7 @@ class OnboardingConfirmationViewModelTest {
 
     @Test
     fun `a completed onboarding consumes the key`() {
-        val pathRepository = FakePlacementPathRepository().apply { generateResult = { fakePath() } }
+        val pathRepository = FakePlacementPathRepository().apply { generateResult = { accepted() } }
         val viewModel = OnboardingConfirmationViewModel(FakeProfileRepository(), pathRepository)
 
         viewModel.createRoadmap {}
@@ -80,7 +78,7 @@ class OnboardingConfirmationViewModelTest {
     @Test
     fun `creating the roadmap generates it then marks onboarding complete`() {
         val profileRepository = FakeProfileRepository()
-        val pathRepository = FakePlacementPathRepository().apply { generateResult = { fakePath() } }
+        val pathRepository = FakePlacementPathRepository().apply { generateResult = { accepted() } }
         val viewModel = OnboardingConfirmationViewModel(profileRepository, pathRepository)
         var done = false
 
