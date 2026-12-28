@@ -3,6 +3,7 @@ package com.aiplacementos.app.ui.placementpath
 import com.aiplacementos.app.MainDispatcherRule
 import com.aiplacementos.app.data.remote.NextBestActionDto
 import com.aiplacementos.app.data.remote.PlacementPathDto
+import com.aiplacementos.app.data.remote.PlacementPathGenerationStatusDto
 import com.aiplacementos.app.data.remote.PlacementPathStageDto
 import com.aiplacementos.app.data.remote.PlacementPathTopicDto
 import com.aiplacementos.app.fakes.FakePlacementPathRepository
@@ -34,6 +35,26 @@ private fun topic(
     prerequisiteTopicId = null,
     hasPractice = true,
     completedVia = null,
+)
+
+/** The 202 handoff: a generation has started and there is nothing else true to say yet. */
+private fun accepted() = PlacementPathGenerationStatusDto(
+    state = "processing",
+    detail = "Still working on this -- it usually takes a couple of minutes.",
+    pathId = null,
+)
+
+/** What the server says about a student who has never started a generation. */
+private fun nothingRunning() = PlacementPathGenerationStatusDto(
+    state = "none",
+    detail = "Nothing is running.",
+    pathId = null,
+)
+
+private fun completed(pathId: Int) = PlacementPathGenerationStatusDto(
+    state = "completed",
+    detail = "Finished.",
+    pathId = pathId,
 )
 
 private fun pathDto(topics: List<PlacementPathTopicDto>, id: Int = 1) = PlacementPathDto(
@@ -139,9 +160,20 @@ class PlacementPathViewModelTest {
     @Test
     fun `generate transitions to Success on completion`() {
         val path = pathDto(listOf(topic(1)))
+        var generated = false
         val repository = FakePlacementPathRepository().apply {
-            currentResult = { null }
-            generateResult = { path }
+            // Null until the generation has been accepted, then the path -- which is what the
+            // server does now that /generate answers 202 and the path arrives via /current.
+            currentResult = { if (generated) path else null }
+            generateResult = {
+                generated = true
+                accepted()
+            }
+            // In order: what the server says before anything has been asked of it, then
+            // what it says once the deferred generation has finished. Scripting only
+            // `completed` claimed a finished generation existed before generate() was ever
+            // called, which is not a state the server can be in.
+            generationStatuses = listOf(nothingRunning(), completed(path.id))
         }
         val viewModel = PlacementPathViewModel(repository)
         assertEquals(PlacementPathUiState.NoPath, viewModel.uiState.value)
@@ -149,8 +181,128 @@ class PlacementPathViewModelTest {
         viewModel.generate()
 
         val state = viewModel.uiState.value
-        assertTrue(state is PlacementPathUiState.Success)
+        assertTrue("state was $state", state is PlacementPathUiState.Success)
         assertEquals(path.id, (state as PlacementPathUiState.Success).path.id)
+    }
+
+    @Test
+    fun `a generation reported as finished with no roadmap to show does not loop`() {
+        // Pins the cycle that cost three and a half hours of CPU in this very suite, and which
+        // the suite reported as nothing at all, because a hung test is not a failing test:
+        // `completed` with no current path closed a loop through load() ->
+        // resumeOrOfferGeneration() -> load(), and each turn launched a coroutine rather than
+        // recursing, so there was no StackOverflowError to end it. On a phone that is a hot
+        // device and a flat battery behind a roadmap screen that looks like it is just loading.
+        val repository = FakePlacementPathRepository().apply {
+            currentResult = { null }
+            generationStatuses = listOf(completed(pathId = 7))
+        }
+
+        val viewModel = PlacementPathViewModel(repository)
+
+        val state = viewModel.uiState.value
+        assertTrue("state was $state", state is PlacementPathUiState.Error)
+        // Deliberately not NoPath. The server believes it built a roadmap, so a Generate button
+        // here would buy a second ~163s generation for one that is supposed to already exist.
+        assertTrue(
+            "message was ${(state as PlacementPathUiState.Error).message}",
+            state.message.contains("finished building"),
+        )
+        // Exactly two path reads -- the load that found nothing, and the one read that followed
+        // `completed` -- and one status read. The bound is the point of the test.
+        assertEquals(2, repository.currentReads)
+        assertEquals(1, repository.generationStatusReads)
+    }
+
+    @Test
+    fun `generate reports a failed generation rather than an empty roadmap`() {
+        val repository = FakePlacementPathRepository().apply {
+            currentResult = { null }
+            generateResult = { accepted() }
+            generationStatuses = listOf(
+                PlacementPathGenerationStatusDto(state = "failed", detail = "It broke.", pathId = null),
+            )
+        }
+        val viewModel = PlacementPathViewModel(repository)
+
+        viewModel.generate()
+
+        val state = viewModel.uiState.value
+        assertTrue("state was $state", state is PlacementPathUiState.Error)
+        assertTrue((state as PlacementPathUiState.Error).message.contains("try again", ignoreCase = true))
+    }
+
+    @Test
+    fun `an unconfirmed generation is never described as a failure`() {
+        // The distinction the state exists for. The server does not know it failed, so the app
+        // must not say it did -- and must still tell the student what to do next.
+        val repository = FakePlacementPathRepository().apply {
+            currentResult = { null }
+            generateResult = { accepted() }
+            generationStatuses = listOf(
+                PlacementPathGenerationStatusDto(
+                    state = "unconfirmed",
+                    detail = "Started, never reported back.",
+                    pathId = null,
+                ),
+            )
+        }
+        val viewModel = PlacementPathViewModel(repository)
+
+        viewModel.generate()
+
+        val message = (viewModel.uiState.value as PlacementPathUiState.Error).message
+        assertFalse(message.contains("failed", ignoreCase = true))
+        assertTrue(message.contains("lost track", ignoreCase = true))
+    }
+
+    @Test
+    fun `a generation running from before this screen opened is picked up, not restarted`() {
+        // Onboarding starts the generation and does not wait for it, and the app can be killed
+        // mid-generation. Either way the student arrives with no path and one running, and the
+        // screen must show Generating rather than a Generate button that would start a second.
+        val repository = FakePlacementPathRepository().apply {
+            currentResult = { null }
+            generationStatuses = listOf(
+                PlacementPathGenerationStatusDto(
+                    state = "processing",
+                    detail = "Still working on this.",
+                    pathId = null,
+                ),
+            )
+        }
+
+        val viewModel = PlacementPathViewModel(repository)
+
+        assertEquals(PlacementPathUiState.Generating, viewModel.uiState.value)
+        assertTrue("the screen must not have started its own generation", repository.keys.isEmpty())
+    }
+
+    @Test
+    fun `a student with no path and no generation still gets the prompt`() {
+        val repository = FakePlacementPathRepository().apply { currentResult = { null } }
+
+        val viewModel = PlacementPathViewModel(repository)
+
+        assertEquals(PlacementPathUiState.NoPath, viewModel.uiState.value)
+        assertEquals(1, repository.generationStatusReads)
+    }
+
+    @Test
+    fun `a generation that finished while the app was closed is loaded, not regenerated`() {
+        val path = pathDto(listOf(topic(1)))
+        var reads = 0
+        val repository = FakePlacementPathRepository().apply {
+            // Absent on the first read, present on the reload the completed status triggers.
+            currentResult = { if (reads++ == 0) null else path }
+            generationStatuses = listOf(completed(path.id))
+        }
+
+        val viewModel = PlacementPathViewModel(repository)
+
+        val state = viewModel.uiState.value
+        assertTrue("state was $state", state is PlacementPathUiState.Success)
+        assertTrue("no second generation may be paid for", repository.keys.isEmpty())
     }
 
     @Test

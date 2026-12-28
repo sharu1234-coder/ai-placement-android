@@ -302,4 +302,37 @@ class LearningLabelsTest {
         assertEquals("Gap", label)
         assertTrue(isGap)
     }
+
+    // -- career path projects in the plan (M5.3-E) ---------------------------------------
+
+    @Test
+    fun `a project reports the status the career path holds`() {
+        assertEquals("Not started", projectStatusLabel("not_started"))
+        assertEquals("In progress", projectStatusLabel("in_progress"))
+        assertEquals("Completed", projectStatusLabel("completed"))
+        assertEquals("Abandoned", projectStatusLabel("abandoned"))
+    }
+
+    @Test
+    fun `a project status this app has not been taught is shown, not guessed at`() {
+        // The failure mode worth pinning is the opposite one: an unrecognised status quietly
+        // defaulting to "Completed" would tell the student they finished something.
+        val label = projectStatusLabel("awaiting_review")
+
+        assertEquals("Awaiting review", label)
+        assertNotEquals("Completed", label)
+    }
+
+    @Test
+    fun `finishing a project is never described as proficiency`() {
+        // Completing a project is an evidence source the backend already reads; it reaches
+        // "supported", never "verified". No status word here may imply otherwise.
+        val forbidden = listOf("verified", "proficient", "mastered", "proven")
+        for (status in listOf("not_started", "in_progress", "completed", "abandoned")) {
+            val label = projectStatusLabel(status)
+            for (word in forbidden) {
+                assertFalse("$status -> $label", label.contains(word, ignoreCase = true))
+            }
+        }
+    }
 }

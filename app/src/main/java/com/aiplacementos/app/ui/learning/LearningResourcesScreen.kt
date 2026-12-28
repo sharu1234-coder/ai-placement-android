@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -371,6 +372,47 @@ private fun RequirementHeader(group: PlanRequirementGroup) {
             modifier = Modifier.padding(top = Spacing.xs),
         )
     }
+    // M5.3-E. Reading a resource and building something are different kinds of work, and
+    // the plan used to show only the first. These are the student's own Career Path rows,
+    // reported with the status the Career Path holds -- finishing one is evidence the
+    // evidence engine already reads, and it is deliberately not called proof here.
+    if (group.projects.isNotEmpty()) {
+        Text(
+            text = "PROVE IT",
+            style = MaterialTheme.typography.labelSmall,
+            letterSpacing = 1.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.sm),
+        )
+        group.projects.forEach { project ->
+            Text(
+                text = "\u2022 ${project.title} \u2022 ${projectStatusLabel(project.status)}" +
+                    " \u2022 ${project.difficulty.replaceFirstChar { it.uppercase() }}",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+    if (group.practiceBlueprintId != null) {
+        // Stated, not linked: starting a blueprint means creating an assessment, which is
+        // the Career Path's own flow. A button here would have to invent that flow.
+        Text(
+            text = "Your Career Path has a practice round set up for this skill.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
+    }
+}
+
+/** The Career Path's own project statuses, spelled for a reader. Unknown values are shown
+ * as they arrived rather than mapped to a guess. */
+internal fun projectStatusLabel(status: String): String = when (status) {
+    "not_started" -> "Not started"
+    "in_progress" -> "In progress"
+    "completed" -> "Completed"
+    "abandoned" -> "Abandoned"
+    else -> status.replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
 /** A row that sends the student to the resources for one skill. Used by the screens that name a

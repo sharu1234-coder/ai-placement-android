@@ -140,6 +140,28 @@ data class PlanRequirementDto(
     /** False means nothing verified has been curated for this skill yet. Shown, not hidden. */
     @SerialName("has_resources") val hasResources: Boolean = false,
     val resources: List<ResourceRecommendationDto> = emptyList(),
+    /**
+     * The student's own projects demonstrating this skill, and the practice assessment their
+     * Career Path already attached to it.
+     *
+     * Reading material teaches a skill; these two are how it gets applied and proved, which is
+     * why a plan offering only resources was a third of a plan. Empty and null for a student
+     * with no Career Path -- these are *their* rows, so there is genuinely nothing to show
+     * until one exists, and a generic list would be invented.
+     */
+    val projects: List<PlanProjectDto> = emptyList(),
+    @SerialName("practice_blueprint_id") val practiceBlueprintId: Int? = null,
+)
+
+/** A project from the student's own Career Path that demonstrates a skill. */
+@Serializable
+data class PlanProjectDto(
+    val id: Int,
+    val title: String,
+    val difficulty: String,
+    /** not_started | in_progress | completed. Completing one is evidence, never proof -- the
+     * evidence engine counts it as a self-asserted source and stops at "supported". */
+    val status: String,
 )
 
 /** The single next step. `kind` is `learn`, `prove` or `none`. */
@@ -150,6 +172,9 @@ data class LearningNextActionDto(
     @SerialName("resource_id") val resourceId: Int? = null,
     @SerialName("resource_title") val resourceTitle: String? = null,
     val reason: String,
+    /** Set only on a `prove` action whose skill already has a practice assessment. Without it
+     * "prove this next" is advice; with it, it is a button. Never minted for the occasion. */
+    @SerialName("blueprint_id") val blueprintId: Int? = null,
 )
 
 @Serializable
