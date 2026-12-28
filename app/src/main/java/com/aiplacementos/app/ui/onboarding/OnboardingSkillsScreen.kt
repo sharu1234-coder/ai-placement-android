@@ -48,8 +48,8 @@ fun OnboardingSkillsScreen(onNext: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             OnboardingHeader(
-                step = 4,
-                total = 7,
+                step = OnboardingSteps.SKILLS,
+                total = OnboardingSteps.TOTAL,
                 title = "Select your skills",
                 subtitle = "Pick what you already know. Your roadmap is built around the gaps, not the things you can already do.",
             )

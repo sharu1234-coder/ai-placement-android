@@ -87,8 +87,8 @@ fun OnboardingEducationScreen(onNext: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             OnboardingHeader(
-                step = 2,
-                total = 7,
+                step = OnboardingSteps.EDUCATION,
+                total = OnboardingSteps.TOTAL,
                 title = "Tell us about your education",
                 subtitle = "Your college, degree and graduation year. All of it stays editable in your profile.",
             )

@@ -87,8 +87,8 @@ fun OnboardingGoalsScreen(onNext: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             OnboardingHeader(
-                step = 6,
-                total = 7,
+                step = OnboardingSteps.GOALS,
+                total = OnboardingSteps.TOTAL,
                 title = "What do you want to improve?",
                 subtitle = "Pick the areas to focus on first. You can change these later in your profile.",
             )

@@ -31,7 +31,6 @@ import com.aiplacementos.app.ui.common.UiState
 import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.theme.Spacing
 
-private const val TOTAL_STEPS = 7
 
 @Composable
 fun OnboardingNameScreen(onNext: () -> Unit) {
@@ -71,8 +70,8 @@ fun OnboardingNameScreen(onNext: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             OnboardingHeader(
-                step = 1,
-                total = TOTAL_STEPS,
+                step = OnboardingSteps.NAME,
+                total = OnboardingSteps.TOTAL,
                 title = "What's your name?",
                 subtitle = "We use it to address you in the app. You can change it later in your profile.",
             )
