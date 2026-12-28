@@ -215,6 +215,7 @@ class JobMatchPrepCareerPathLifecycleTest {
             bytes: ByteArray,
             idempotencyKey: String?,
         ) = unreached()
+        override suspend fun getParseStatus(resumeId: Int) = unreached()
         override suspend fun getLatestResume() = null
         override suspend fun downloadResumeFile(resumeId: Int) = unreached()
         override suspend fun deleteResume(resumeId: Int) = unreached()
