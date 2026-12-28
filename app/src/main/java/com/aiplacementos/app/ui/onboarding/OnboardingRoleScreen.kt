@@ -33,7 +33,13 @@ fun OnboardingRoleScreen(onNext: () -> Unit) {
 
     when (phase) {
         RolePhase.PRIMARY -> RoleSelectionScreen(
-            header = { StepProgressIndicator(step = 5, total = 7, modifier = Modifier.padding(bottom = Spacing.md)) },
+            header = {
+                StepProgressIndicator(
+                    step = OnboardingSteps.ROLE,
+                    total = OnboardingSteps.TOTAL,
+                    modifier = Modifier.padding(bottom = Spacing.md),
+                )
+            },
             onRoleSelected = { phase = RolePhase.PRIMARY_DONE },
         )
         RolePhase.PRIMARY_DONE -> Column(
@@ -47,8 +53,8 @@ fun OnboardingRoleScreen(onNext: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             OnboardingHeader(
-                step = 5,
-                total = 7,
+                step = OnboardingSteps.ROLE,
+                total = OnboardingSteps.TOTAL,
                 title = "Target role saved",
                 subtitle = "Your roadmap, tests and interviews are all measured against this role.",
             )
@@ -66,7 +72,13 @@ fun OnboardingRoleScreen(onNext: () -> Unit) {
         }
         RolePhase.SECONDARY -> RoleSelectionScreen(
             isSecondary = true,
-            header = { StepProgressIndicator(step = 5, total = 7, modifier = Modifier.padding(bottom = Spacing.md)) },
+            header = {
+                StepProgressIndicator(
+                    step = OnboardingSteps.ROLE,
+                    total = OnboardingSteps.TOTAL,
+                    modifier = Modifier.padding(bottom = Spacing.md),
+                )
+            },
             onRoleSelected = onNext,
         )
     }

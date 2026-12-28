@@ -37,8 +37,18 @@ import com.aiplacementos.app.ui.common.UiState
 import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.theme.Spacing
 
+/**
+ * @param header replaces the default [ScreenHeader] when this screen is shown as a step inside
+ *   another flow. Onboarding passes an [com.aiplacementos.app.ui.onboarding.OnboardingHeader]
+ *   so the "Step N of 7" indicator does not disappear at the one step that asks for a CV; the
+ *   standalone screen passes nothing and keeps its own header. A slot rather than a boolean
+ *   flag, so this screen never has to know which flow is hosting it.
+ */
 @Composable
-fun ResumeUploadScreen(onUploaded: () -> Unit) {
+fun ResumeUploadScreen(
+    onUploaded: () -> Unit,
+    header: (@Composable () -> Unit)? = null,
+) {
     val context = LocalContext.current
     val network = networkModule()
     val viewModel: ResumeUploadViewModel = viewModel(
@@ -69,11 +79,15 @@ fun ResumeUploadScreen(onUploaded: () -> Unit) {
             .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        ScreenHeader(
-            title = "Upload your resume",
-            subtitle = "PDF only, max 10MB. We only use what is actually in your resume -- " +
-                "nothing is invented.",
-        )
+        if (header != null) {
+            header()
+        } else {
+            ScreenHeader(
+                title = "Upload your resume",
+                subtitle = "PDF only, max 10MB. We only use what is actually in your resume -- " +
+                    "nothing is invented.",
+            )
+        }
 
         SecondaryButton(
             text = selectedName ?: "Choose PDF",

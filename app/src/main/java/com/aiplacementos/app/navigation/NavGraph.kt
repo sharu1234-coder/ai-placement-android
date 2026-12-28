@@ -120,7 +120,9 @@ import com.aiplacementos.app.ui.onboarding.OnboardingConfirmationScreen
 import com.aiplacementos.app.ui.onboarding.OnboardingEducationScreen
 import com.aiplacementos.app.ui.onboarding.OnboardingExperienceLevelScreen
 import com.aiplacementos.app.ui.onboarding.OnboardingGoalsScreen
+import com.aiplacementos.app.ui.onboarding.OnboardingHeader
 import com.aiplacementos.app.ui.onboarding.OnboardingNameScreen
+import com.aiplacementos.app.ui.onboarding.OnboardingSteps
 import com.aiplacementos.app.ui.onboarding.OnboardingProfessionalPresenceScreen
 import com.aiplacementos.app.ui.onboarding.OnboardingRoleScreen
 import com.aiplacementos.app.ui.onboarding.OnboardingSkillsScreen
@@ -291,7 +293,30 @@ fun NavGraph(navController: NavHostController) {
             OnboardingEducationScreen(onNext = { navController.navigate(Screen.OnboardingResume.route) })
         }
         backComposable(navController, Screen.OnboardingResume.route) {
-            ResumeUploadScreen(onUploaded = { navController.navigate(Screen.OnboardingSkills.route) })
+            // Step 3 reuses the shared upload screen rather than owning an onboarding screen, so
+            // it has to be handed the onboarding chrome explicitly -- without this the step
+            // indicator disappears at exactly the point the app asks for a CV.
+            //
+            // There is deliberately no Skip here, and that is a finding rather than an
+            // omission. Onboarding ends by generating the placement path, and
+            // POST /placement-path/generate answers NoResumeAnalysisError with a 422; a student
+            // who skipped would walk to the Confirmation step and be told there to go back and
+            // upload one. A Skip control would therefore sell a shortcut that does not exist.
+            // The honest fix is the subtitle below, which says why the step is required at the
+            // moment it is asked, instead of a button that dead-ends two screens later.
+            ResumeUploadScreen(
+                onUploaded = { navController.navigate(Screen.OnboardingSkills.route) },
+                header = {
+                    OnboardingHeader(
+                        step = OnboardingSteps.RESUME,
+                        total = OnboardingSteps.TOTAL,
+                        title = "Upload your resume",
+                        subtitle = "Your roadmap is built from the skills in your resume, so " +
+                            "this step is required. PDF only, max 10MB -- we use only what the " +
+                            "file actually contains.",
+                    )
+                },
+            )
         }
         backComposable(navController, Screen.OnboardingSkills.route) {
             OnboardingSkillsScreen(onNext = { navController.navigate(Screen.OnboardingRole.route) })

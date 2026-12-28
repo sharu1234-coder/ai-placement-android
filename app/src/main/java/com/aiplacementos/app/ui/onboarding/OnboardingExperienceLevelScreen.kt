@@ -81,8 +81,8 @@ fun OnboardingExperienceLevelScreen(onNext: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             OnboardingHeader(
-                step = 7,
-                total = 7,
+                step = OnboardingSteps.EXPERIENCE_LEVEL,
+                total = OnboardingSteps.TOTAL,
                 title = "What is your preparation level?",
                 subtitle = "So your practice starts at the right level rather than too easy or too hard.",
             )
