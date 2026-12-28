@@ -3,6 +3,7 @@ package com.aiplacementos.app.fakes
 import com.aiplacementos.app.data.remote.LearningActivityDto
 import com.aiplacementos.app.data.remote.LearningProgressDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
+import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.data.remote.RoleResourcesDto
 import com.aiplacementos.app.data.remote.SkillResourcesDto
 import com.aiplacementos.app.data.remote.TaskResourcesDto
@@ -20,6 +21,7 @@ class FakeLearningRepository : LearningRepository {
 
     var skillResult: (suspend (String) -> SkillResourcesDto)? = null
     var roleResult: (suspend (Int) -> RoleResourcesDto)? = null
+    var rolePlanResult: (suspend (Int) -> RoleLearningPlanDto)? = null
     var taskResult: (suspend (Int) -> TaskResourcesDto)? = null
     var detailResult: (suspend (Int) -> ResourceRecommendationDto)? = null
     var updateProgressResult: (suspend (Int, String, Int?) -> LearningProgressDto)? = null
@@ -29,6 +31,8 @@ class FakeLearningRepository : LearningRepository {
     /** Every skill name this fake was handed, exactly as it arrived. */
     val requestedSkills = mutableListOf<String>()
     val requestedRoleIds = mutableListOf<Int>()
+    /** Role ids the *plan* endpoint was asked for, kept apart from the resource-list ids. */
+    val requestedPlanRoleIds = mutableListOf<Int>()
     val requestedTaskIds = mutableListOf<Int>()
     /** (resourceId, state, roadmapTaskId) for each progress write. */
     val progressWrites = mutableListOf<Triple<Int, String, Int?>>()
@@ -50,6 +54,12 @@ class FakeLearningRepository : LearningRepository {
     override suspend fun resourcesForRole(roleId: Int, perSkill: Int?): RoleResourcesDto {
         requestedRoleIds += roleId
         val fn = requireNotNull(roleResult) { "roleResult not configured" }
+        return fn(roleId)
+    }
+
+    override suspend fun learningPlanForRole(roleId: Int, perSkill: Int?): RoleLearningPlanDto {
+        requestedPlanRoleIds += roleId
+        val fn = requireNotNull(rolePlanResult) { "rolePlanResult not configured" }
         return fn(roleId)
     }
 

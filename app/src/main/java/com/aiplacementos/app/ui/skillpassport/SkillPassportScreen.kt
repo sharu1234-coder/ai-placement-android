@@ -31,19 +31,10 @@ import com.aiplacementos.app.ui.common.ErrorState
 import com.aiplacementos.app.ui.common.ScreenHeader
 import com.aiplacementos.app.ui.common.SkeletonList
 import com.aiplacementos.app.ui.common.SkillBar
+import com.aiplacementos.app.ui.common.evidenceStateDisplay
 import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.theme.Spacing
 
-/** Same state -> (label, isGap) mapping as Career Twin's SkillTwinRow -- kept as its own copy
- * (not a shared import) since the two screens are deliberately independent, but the values
- * must stay identical to Evidence Engine's own state definitions either way. */
-private fun stateDisplay(state: String): Pair<String, Boolean> = when (state) {
-    "verified" -> "Verified" to false
-    "strong" -> "Strong" to false
-    "supported" -> "Developing" to true
-    "stale" -> "Stale" to true
-    else -> "Gap" to true // "claimed"
-}
 
 @Composable
 fun SkillPassportScreen(onOpenSkill: (skill: String) -> Unit) {
@@ -99,7 +90,7 @@ private fun SkillPassportList(skills: List<SkillPassportItemDto>, onOpenSkill: (
             )
         }
         items(skills, key = { it.skill }) { skill ->
-            val (label, isGap) = stateDisplay(skill.state)
+            val (label, isGap) = evidenceStateDisplay(skill.state)
             AppCard(modifier = Modifier.clickable { onOpenSkill(skill.skill) }) {
                 SkillBar(label = "${skill.skill} — $label", percent = skill.confidencePercent, isGap = isGap)
             }

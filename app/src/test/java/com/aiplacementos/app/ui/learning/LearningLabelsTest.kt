@@ -1,5 +1,6 @@
 package com.aiplacementos.app.ui.learning
 
+import com.aiplacementos.app.ui.common.evidenceStateDisplay
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,4 +237,69 @@ class LearningLabelsTest {
         assertNull(basisLabel("invented_basis"))
     }
 
+
+    // -- M5.3-C plan vocabulary ----------------------------------------------------------
+
+    @Test
+    fun `a priority band is a verb phrase about what to do, not a grade`() {
+        assertEquals("Focus now", priorityLabel(PRIORITY_FOCUS_NOW))
+        assertEquals("Build next", priorityLabel(PRIORITY_BUILD_NEXT))
+        assertEquals("Keep sharp", priorityLabel(PRIORITY_MAINTAIN))
+        assertEquals("Proven", priorityLabel(PRIORITY_SATISFIED))
+    }
+
+    @Test
+    fun `no priority band renders as a number or a percentage`() {
+        // A sixth score is the one thing M5.3-C was not allowed to introduce.
+        PRIORITY_BANDS.forEach { band ->
+            val label = priorityLabel(band)
+            assertFalse(label, label.any { it.isDigit() })
+            assertFalse(label, label.contains("%"))
+        }
+    }
+
+    @Test
+    fun `every band explains itself in words, so colour is never the only signal`() {
+        PRIORITY_BANDS.forEach { band ->
+            val detail = priorityDetail(band)
+            assertTrue(band, detail.isNotBlank())
+            assertNotEquals("This app does not recognise this priority.", detail)
+        }
+    }
+
+    @Test
+    fun `an unrecognised band is readable rather than raw or reassuring`() {
+        assertEquals("Invented band", priorityLabel("invented_band"))
+        assertEquals("This app does not recognise this priority.", priorityDetail("invented_band"))
+    }
+
+    @Test
+    fun `proving and learning are offered as different kinds of work`() {
+        assertEquals("Start here", nextActionLabel(NEXT_ACTION_LEARN))
+        assertEquals("Prove this next", nextActionLabel(NEXT_ACTION_PROVE))
+        assertEquals("Nothing outstanding", nextActionLabel(NEXT_ACTION_NONE))
+        assertNotEquals(nextActionLabel(NEXT_ACTION_LEARN), nextActionLabel(NEXT_ACTION_PROVE))
+    }
+
+    // -- the consolidated evidence-state mapping -------------------------------------------
+
+    @Test
+    fun `evidence states map to the labels the three screens already showed`() {
+        // This was three byte-identical private copies -- Career Twin, Skill Passport and its
+        // detail screen -- folded into one shared function. These values are what those screens
+        // displayed before the move, so a change here is a change to all of them at once.
+        assertEquals("Verified" to false, evidenceStateDisplay("verified"))
+        assertEquals("Strong" to false, evidenceStateDisplay("strong"))
+        assertEquals("Developing" to true, evidenceStateDisplay("supported"))
+        assertEquals("Stale" to true, evidenceStateDisplay("stale"))
+        assertEquals("Gap" to true, evidenceStateDisplay("claimed"))
+    }
+
+    @Test
+    fun `an evidence state this app has not been taught reads as a gap, never as proof`() {
+        val (label, isGap) = evidenceStateDisplay("some_future_state")
+
+        assertEquals("Gap", label)
+        assertTrue(isGap)
+    }
 }
