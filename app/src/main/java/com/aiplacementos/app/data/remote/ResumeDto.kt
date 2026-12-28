@@ -53,6 +53,26 @@ data class ResumeUploadResponseDto(
     val analysis: ResumeAnalysisDto? = null,
 )
 
+/**
+ * GET /resumes/{id}/status -- the deferred parse's outcome.
+ *
+ * [state] is processing | completed | failed | unconfirmed, and it is one field rather than two
+ * because it is the server's stored parse_status *plus* the staleness a stored column cannot
+ * express. "unconfirmed" means the server lost track of the parse: it may well have finished,
+ * so it is never shown as a failure. [detail] is the server's own sentence for that state, used
+ * verbatim so the phone and the backend cannot describe the same situation two different ways.
+ *
+ * No progress percentage. The work is a single model call; a number that climbs on a timer
+ * rather than on progress is a lie told smoothly.
+ */
+@Serializable
+data class ResumeParseStatusDto(
+    val id: Int,
+    val state: String,
+    val detail: String,
+    val analysis: ResumeAnalysisDto? = null,
+)
+
 @Serializable
 data class ResumeSummaryDto(
     val id: Int,

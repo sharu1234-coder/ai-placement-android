@@ -35,11 +35,33 @@ interface LearningApi {
         @Query("limit") limit: Int? = null,
     ): SkillResourcesDto
 
+    /**
+     * A role's resources as one flat list, heaviest requirement first.
+     *
+     * No production caller since M5.3-C: the role screen moved to [learningPlanForRole], which
+     * returns these same recommendations grouped under their requirements. Kept because the
+     * endpoint is live and tested and a future screen wanting the plain list should bind to it
+     * rather than re-deriving one -- but it is a binding, not a code path in use. Anything that
+     * reads like a feature and has no caller is a bug; this is neither.
+     */
     @GET("learning/roles/{roleId}/resources")
     suspend fun resourcesForRole(
         @Path("roleId") roleId: Int,
         @Query("per_skill") perSkill: Int? = null,
     ): RoleResourcesDto
+
+    /**
+     * M5.3-C -- this student's plan for a role, not just its resource list.
+     *
+     * A superset of [resourcesForRole]: the same recommendations, grouped under the requirement
+     * each one serves, with the student's evidence state and one next action. The resource-only
+     * call is kept because the roadmap and skill screens still want a flat list.
+     */
+    @GET("learning/roles/{roleId}/plan")
+    suspend fun learningPlanForRole(
+        @Path("roleId") roleId: Int,
+        @Query("per_skill") perSkill: Int? = null,
+    ): RoleLearningPlanDto
 
     @GET("learning/roadmap-tasks/{taskId}/resources")
     suspend fun resourcesForRoadmapTask(

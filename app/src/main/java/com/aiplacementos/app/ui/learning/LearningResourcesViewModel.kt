@@ -2,8 +2,10 @@ package com.aiplacementos.app.ui.learning
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aiplacementos.app.data.remote.LearningNextActionDto
 import com.aiplacementos.app.data.remote.LearningProgressDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
+import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.domain.repository.LearningRepository
 import com.aiplacementos.app.ui.common.UiState
 import com.aiplacementos.app.ui.common.toUserMessage
@@ -36,12 +38,42 @@ sealed interface LearningScope {
     data class Resource(val resourceId: Int) : LearningScope
 }
 
+/**
+ * M5.3-C -- one role requirement, as the learning plan screen groups resources under it.
+ *
+ * Holds resource *ids*, never copies of the rows. [LearningResourcesData.recommendations] stays
+ * the single source of truth for every resource on screen, so one progress write still lands in
+ * exactly one place; a group carrying its own copies would keep showing the old state after the
+ * student marked something completed.
+ */
+data class PlanRequirementGroup(
+    val skillName: String,
+    val weight: Double,
+    /** focus_now | build_next | maintain | satisfied. A band from the server, not a score. */
+    val priority: String,
+    val objective: String,
+    val evidenceState: String,
+    val confidenceBand: String,
+    val reasons: List<String> = emptyList(),
+    /** False means nothing verified has been curated for this skill yet. Shown, not hidden. */
+    val hasResources: Boolean = false,
+    val resourceIds: List<Int> = emptyList(),
+)
+
 data class LearningResourcesData(
     val title: String,
     val subtitle: String?,
     val recommendations: List<ResourceRecommendationDto>,
     /** Named rather than omitted: a shorter list that looks complete is the failure mode here. */
     val unresourcedSkills: List<String> = emptyList(),
+    /** Non-empty only in role scope, where the server returns a plan rather than a flat list. */
+    val requirementGroups: List<PlanRequirementGroup> = emptyList(),
+    /** The one next step the server recommends, with its reason. Role scope only. */
+    val nextAction: LearningNextActionDto? = null,
+    /** Why a role has no plan at all, in the server's own words. Rendered instead of a blank. */
+    val insufficientDataReason: String? = null,
+    /** Priority band -> how many requirements sit in it. Counts, never a percentage. */
+    val priorityCounts: Map<String, Int> = emptyMap(),
     /** Non-null only in roadmap-task scope; carried into progress writes as context. */
     val roadmapTaskId: Int? = null,
     /** The task's own status, straight from the server. Nothing on this screen changes it. */
@@ -109,13 +141,33 @@ class LearningResourcesViewModel(
         }
 
         is LearningScope.Role -> {
-            val body = learningRepository.resourcesForRole(scope.roleId)
+            // The plan endpoint rather than the flat resource list: same recommendations, but
+            // grouped under the requirement each one serves and carrying this student's
+            // evidence state, so the screen can say why a skill is near the top.
+            val body = learningRepository.learningPlanForRole(scope.roleId)
             settle(
                 LearningResourcesData(
                     title = body.roleName,
-                    subtitle = "Curated requirements for this role, most important first",
-                    recommendations = body.recommendations,
+                    subtitle = planSubtitle(body),
+                    // Flattened once, here. Groups below point into this list by id.
+                    recommendations = body.requirements.flatMap { it.resources },
                     unresourcedSkills = body.unresourcedSkills,
+                    requirementGroups = body.requirements.map { requirement ->
+                        PlanRequirementGroup(
+                            skillName = requirement.skillName,
+                            weight = requirement.weight,
+                            priority = requirement.priority,
+                            objective = requirement.objective,
+                            evidenceState = requirement.evidenceState,
+                            confidenceBand = requirement.confidenceBand,
+                            reasons = requirement.reasons,
+                            hasResources = requirement.hasResources,
+                            resourceIds = requirement.resources.map { it.resource.id },
+                        )
+                    },
+                    nextAction = body.nextAction,
+                    insufficientDataReason = body.insufficientDataReason,
+                    priorityCounts = body.counts,
                 ),
             )
         }
@@ -154,11 +206,27 @@ class LearningResourcesViewModel(
      * than the server actually said.
      */
     private fun settle(data: LearningResourcesData): UiState<LearningResourcesData> =
-        if (data.recommendations.isEmpty() && data.unresourcedSkills.isEmpty()) {
+        if (
+            data.recommendations.isEmpty() &&
+            data.unresourcedSkills.isEmpty() &&
+            data.requirementGroups.isEmpty() &&
+            // A role nobody has curated yet explains itself in one sentence. That sentence is
+            // more use to a student than a generic empty state, so it is content, not an empty.
+            data.insufficientDataReason == null
+        ) {
             UiState.Empty
         } else {
             UiState.Success(data)
         }
+
+    /** Says what the plan is actually based on, counting only bands the server reported. */
+    private fun planSubtitle(body: RoleLearningPlanDto): String {
+        if (body.insufficientData) return "No curated skill requirements yet"
+        val focus = body.counts[PRIORITY_FOCUS_NOW] ?: 0
+        val total = body.requirements.size
+        val requirements = if (total == 1) "1 requirement" else "$total requirements"
+        return if (focus > 0) "$requirements \u2022 $focus to focus on now" else requirements
+    }
 
     /** The student's own statement about their work. Never inferred from anything they tapped. */
     fun setProgress(resourceId: Int, state: String) {

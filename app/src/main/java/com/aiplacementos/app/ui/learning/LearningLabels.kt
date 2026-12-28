@@ -220,3 +220,65 @@ fun resourceMetaLine(
     durationLabel(estimatedMinutes),
     pricingLabel(pricing),
 ).joinToString(" • ")
+
+
+// -- M5.3-C plan vocabulary -------------------------------------------------------------------
+
+const val PRIORITY_FOCUS_NOW = "focus_now"
+const val PRIORITY_BUILD_NEXT = "build_next"
+const val PRIORITY_MAINTAIN = "maintain"
+const val PRIORITY_SATISFIED = "satisfied"
+
+/** The bands in the order a student works through them -- the server's order, mirrored here. */
+val PRIORITY_BANDS: List<String> = listOf(
+    PRIORITY_FOCUS_NOW,
+    PRIORITY_BUILD_NEXT,
+    PRIORITY_MAINTAIN,
+    PRIORITY_SATISFIED,
+)
+
+const val NEXT_ACTION_LEARN = "learn"
+const val NEXT_ACTION_PROVE = "prove"
+const val NEXT_ACTION_NONE = "none"
+
+/**
+ * The band as a short heading.
+ *
+ * Deliberately a verb phrase about what to do, not a grade. "Focus now" tells a student where to
+ * start; a letter or a number would invite them to read it as a mark out of something.
+ */
+fun priorityLabel(priority: String): String = when (priority) {
+    PRIORITY_FOCUS_NOW -> "Focus now"
+    PRIORITY_BUILD_NEXT -> "Build next"
+    PRIORITY_MAINTAIN -> "Keep sharp"
+    PRIORITY_SATISFIED -> "Proven"
+    else -> humanise(priority)
+}
+
+/**
+ * Why the band says what it says, in one sentence.
+ *
+ * Needed because the app has a standing rule that nothing is communicated by colour alone: a
+ * band pill carries its word, and this sentence carries the reasoning behind the word.
+ */
+fun priorityDetail(priority: String): String = when (priority) {
+    PRIORITY_FOCUS_NOW -> "This role weights it heavily and you have not demonstrated it yet."
+    PRIORITY_BUILD_NEXT -> "This role asks for it and your evidence is still thin."
+    PRIORITY_MAINTAIN -> "Your evidence is close to proven \u2014 keep it current."
+    PRIORITY_SATISFIED -> "Your evidence for this already meets the bar."
+    else -> "This app does not recognise this priority."
+}
+
+/**
+ * The heading above the one recommended next step.
+ *
+ * `prove` is a separate kind rather than a variant of `learn` because the two ask for different
+ * work. Once every curated resource for a skill is finished, more reading is not the answer --
+ * and telling a student to keep reading at that point would waste the one slot this card has.
+ */
+fun nextActionLabel(kind: String): String = when (kind) {
+    NEXT_ACTION_LEARN -> "Start here"
+    NEXT_ACTION_PROVE -> "Prove this next"
+    NEXT_ACTION_NONE -> "Nothing outstanding"
+    else -> humanise(kind)
+}

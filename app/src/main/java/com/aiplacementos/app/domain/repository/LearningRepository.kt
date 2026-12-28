@@ -3,6 +3,7 @@ package com.aiplacementos.app.domain.repository
 import com.aiplacementos.app.data.remote.LearningActivityDto
 import com.aiplacementos.app.data.remote.LearningProgressDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
+import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.data.remote.RoleResourcesDto
 import com.aiplacementos.app.data.remote.SkillResourcesDto
 import com.aiplacementos.app.data.remote.TaskResourcesDto
@@ -23,6 +24,9 @@ interface LearningRepository {
     ): SkillResourcesDto
 
     suspend fun resourcesForRole(roleId: Int, perSkill: Int? = null): RoleResourcesDto
+
+    /** M5.3-C -- the same recommendations grouped under the requirement each one serves. */
+    suspend fun learningPlanForRole(roleId: Int, perSkill: Int? = null): RoleLearningPlanDto
 
     suspend fun resourcesForRoadmapTask(taskId: Int, limit: Int? = null): TaskResourcesDto
 

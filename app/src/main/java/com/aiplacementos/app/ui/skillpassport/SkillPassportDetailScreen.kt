@@ -46,18 +46,12 @@ import com.aiplacementos.app.ui.common.ExpandableSection
 import com.aiplacementos.app.ui.common.SkeletonList
 import com.aiplacementos.app.ui.common.StatusPill
 import com.aiplacementos.app.ui.common.confidenceBandLabel
+import com.aiplacementos.app.ui.common.evidenceStateDisplay
 import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.theme.Spacing
 import com.aiplacementos.app.ui.theme.successColor
 import com.aiplacementos.app.ui.theme.warningColor
 
-private fun stateDisplay(state: String): Pair<String, Boolean> = when (state) {
-    "verified" -> "Verified" to false
-    "strong" -> "Strong" to false
-    "supported" -> "Developing" to true
-    "stale" -> "Stale" to true
-    else -> "Gap" to true // "claimed"
-}
 
 /** "Today" when the ISO timestamp's date matches the device's current date, else the bare
  * date -- same lightweight, no-new-dependency spirit as EvidenceRow's existing detectedAt
@@ -105,7 +99,7 @@ fun SkillPassportDetailScreen(skill: String, onBack: () -> Unit) {
 
 @Composable
 private fun SkillPassportDetailContent(item: SkillPassportItemDto, modifier: Modifier = Modifier) {
-    val (label, isGap) = stateDisplay(item.state)
+    val (label, isGap) = evidenceStateDisplay(item.state)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),

@@ -653,6 +653,13 @@ fun NavGraph(navController: NavHostController) {
                 onConnectGitHub = {
                     navController.navigate(Screen.ProfessionalPresenceConnect.route)
                 },
+                // The only route into role-level learning resources. The destination was
+                // registered below but nothing navigated to it, leaving the role recommendations
+                // unreachable; Profile is where the target role is chosen, so it is where the
+                // way in belongs.
+                onOpenRoleLearning = { roleId ->
+                    navController.navigate(learningRoleResourcesRoute(roleId))
+                },
             )
         }
         backComposable(navController, Screen.Privacy.route, title = "Privacy Policy") { PrivacyScreen() }

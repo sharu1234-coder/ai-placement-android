@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -33,16 +35,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.aiplacementos.app.data.remote.LearningNextActionDto
 import com.aiplacementos.app.ui.common.AppCard
 import com.aiplacementos.app.ui.common.DetailTopBar
 import com.aiplacementos.app.ui.common.EmptyState
 import com.aiplacementos.app.ui.common.ErrorState
 import com.aiplacementos.app.ui.common.LoadingState
 import com.aiplacementos.app.ui.common.SecondaryButton
+import com.aiplacementos.app.ui.common.StatusPill
 import com.aiplacementos.app.ui.common.UiState
+import com.aiplacementos.app.ui.common.confidenceBandShortLabel
+import com.aiplacementos.app.ui.common.evidenceStateDisplay
 import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.theme.Elevation
 import com.aiplacementos.app.ui.theme.Spacing
+import com.aiplacementos.app.ui.theme.successColor
+import com.aiplacementos.app.ui.theme.warningColor
 
 /**
  * M5.2 -- verified learning resources for a skill, a target role, or a roadmap task.
@@ -178,12 +186,14 @@ private fun ResourceList(
             }
         }
 
-        if (data.recommendations.isEmpty()) {
+        // A role nobody has curated explains itself. Shown instead of a blank, because the
+        // sentence is the useful part: the student learns the limit is in our data, not in them.
+        data.insufficientDataReason?.let { reason ->
             item {
                 AppCard(elevation = Elevation.level0, modifier = Modifier.fillMaxWidth()) {
-                    Text(text = "Nothing curated yet", style = MaterialTheme.typography.titleSmall)
+                    Text(text = "No plan for this role yet", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        text = "No reviewed resource covers this yet.",
+                        text = reason,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = Spacing.xs),
@@ -192,16 +202,61 @@ private fun ResourceList(
             }
         }
 
-        items(data.recommendations, key = { it.resource.id }) { recommendation ->
-            LearningResourceCard(
-                resource = recommendation.resource,
-                reasons = recommendation.reasons,
-                progress = recommendation.progress,
-                basis = recommendation.basis,
-                isBusy = recommendation.resource.id in busyResourceIds,
-                onOpen = { onOpen(recommendation.resource.url, recommendation.resource.id) },
-                onSetProgress = { next -> onSetProgress(recommendation.resource.id, next) },
-            )
+        // The one recommended next step, above the plan it came from.
+        data.nextAction?.takeIf { it.kind != NEXT_ACTION_NONE }?.let { action ->
+            item { NextActionCard(action) }
+        }
+
+        if (data.requirementGroups.isEmpty()) {
+            // Skill, roadmap-task and single-resource scopes: the flat list, unchanged.
+            if (data.recommendations.isEmpty()) {
+                item {
+                    AppCard(elevation = Elevation.level0, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = "Nothing curated yet", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "No reviewed resource covers this yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                    }
+                }
+            }
+
+            items(data.recommendations, key = { it.resource.id }) { recommendation ->
+                LearningResourceCard(
+                    resource = recommendation.resource,
+                    reasons = recommendation.reasons,
+                    progress = recommendation.progress,
+                    basis = recommendation.basis,
+                    isBusy = recommendation.resource.id in busyResourceIds,
+                    onOpen = { onOpen(recommendation.resource.url, recommendation.resource.id) },
+                    onSetProgress = { next -> onSetProgress(recommendation.resource.id, next) },
+                )
+            }
+        } else {
+            // Role scope: resources grouped under the requirement each one serves. Rows are
+            // looked up by id in `recommendations`, which stays the single source of truth, so a
+            // progress write lands once and is reflected wherever the row is drawn.
+            val byId = data.recommendations.associateBy { it.resource.id }
+            data.requirementGroups.forEach { group ->
+                item(key = "requirement-${group.skillName}") { RequirementHeader(group) }
+
+                items(
+                    group.resourceIds.mapNotNull { byId[it] },
+                    key = { "${group.skillName}-${it.resource.id}" },
+                ) { recommendation ->
+                    LearningResourceCard(
+                        resource = recommendation.resource,
+                        reasons = recommendation.reasons,
+                        progress = recommendation.progress,
+                        basis = recommendation.basis,
+                        isBusy = recommendation.resource.id in busyResourceIds,
+                        onOpen = { onOpen(recommendation.resource.url, recommendation.resource.id) },
+                        onSetProgress = { next -> onSetProgress(recommendation.resource.id, next) },
+                    )
+                }
+            }
         }
 
         // Requirements the catalogue does not cover, named rather than quietly dropped. A list
@@ -232,6 +287,89 @@ private fun ResourceList(
         }
 
         item { Spacer(modifier = Modifier.height(Spacing.xl)) }
+    }
+}
+
+/**
+ * The single next step, with the reason the server gave for it.
+ *
+ * `prove` and `learn` read differently on purpose: once the curated material for a skill is
+ * finished, telling a student to keep reading would waste the one slot this card has.
+ */
+@Composable
+private fun NextActionCard(action: LearningNextActionDto) {
+    AppCard(elevation = Elevation.level1, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = nextActionLabel(action.kind),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val headline = action.resourceTitle ?: action.skillName
+        if (headline != null) {
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+        }
+        Text(
+            text = action.reason,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
+    }
+}
+
+/**
+ * The heading above one requirement's resources.
+ *
+ * Carries four stored facts and invents none: the band, the role's own weight, the evidence
+ * state, and what the requirement is assessed on. The band pill carries a *word* as well as a
+ * tint, because this app's standing rule is that nothing is communicated by colour alone.
+ */
+@Composable
+private fun RequirementHeader(group: PlanRequirementGroup) {
+    val (evidenceLabel, isGap) = evidenceStateDisplay(group.evidenceState)
+    Text(
+        text = group.skillName,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = Spacing.sm),
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = Spacing.xs),
+    ) {
+        StatusPill(
+            label = priorityLabel(group.priority),
+            color = if (isGap) warningColor() else successColor(),
+        )
+        StatusPill(label = evidenceLabel, color = MaterialTheme.colorScheme.primary)
+    }
+    Text(
+        text = group.objective,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = Spacing.xs),
+    )
+    Text(
+        // Every clause here is a stored value: the band's own explanation, the role's weight,
+        // and the confidence band the evidence engine reported.
+        text = priorityDetail(group.priority) +
+            " \u2022 Role weight ${"%.1f".format(group.weight)}" +
+            " \u2022 ${confidenceBandShortLabel(group.confidenceBand)} confidence",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp),
+    )
+    if (!group.hasResources) {
+        Text(
+            text = "No reviewed resource covers this yet.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
     }
 }
 

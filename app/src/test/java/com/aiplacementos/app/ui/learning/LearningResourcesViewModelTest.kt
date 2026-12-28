@@ -2,8 +2,10 @@ package com.aiplacementos.app.ui.learning
 
 import com.aiplacementos.app.data.remote.LearningProgressDto
 import com.aiplacementos.app.data.remote.LearningResourceDto
+import com.aiplacementos.app.data.remote.LearningNextActionDto
+import com.aiplacementos.app.data.remote.PlanRequirementDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
-import com.aiplacementos.app.data.remote.RoleResourcesDto
+import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.data.remote.SkillResourcesDto
 import com.aiplacementos.app.data.remote.TaskResourcesDto
 import com.aiplacementos.app.fakes.FakeLearningRepository
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -80,6 +83,48 @@ class LearningResourcesViewModelTest {
         reasons = listOf("Covers SQL."),
         roleWeight = null,
         progress = progress,
+    )
+
+    private fun requirement(
+        skillName: String = "SQL",
+        weight: Double = 0.9,
+        priority: String = PRIORITY_FOCUS_NOW,
+        evidenceState: String = "claimed",
+        resources: List<ResourceRecommendationDto> = emptyList(),
+    ) = PlanRequirementDto(
+        skillName = skillName,
+        weight = weight,
+        assessmentType = "sql",
+        evidenceState = evidenceState,
+        confidenceBand = "none",
+        priority = priority,
+        objective = "Write and tune $skillName queries against a real schema.",
+        reasons = listOf("Role weights $skillName at $weight."),
+        hasResources = resources.isNotEmpty(),
+        resources = resources,
+    )
+
+    private fun plan(
+        roleId: Int = 4,
+        roleName: String = "Backend Developer",
+        requirements: List<PlanRequirementDto> = emptyList(),
+        unresourcedSkills: List<String> = emptyList(),
+        insufficientData: Boolean = false,
+        insufficientDataReason: String? = null,
+        counts: Map<String, Int> = emptyMap(),
+        nextAction: LearningNextActionDto = LearningNextActionDto(
+            kind = NEXT_ACTION_NONE,
+            reason = "Nothing outstanding.",
+        ),
+    ) = RoleLearningPlanDto(
+        roleId = roleId,
+        roleName = roleName,
+        requirements = requirements,
+        unresourcedSkills = unresourcedSkills,
+        insufficientData = insufficientData,
+        insufficientDataReason = insufficientDataReason,
+        counts = counts,
+        nextAction = nextAction,
     )
 
     private fun progress(
@@ -230,13 +275,14 @@ class LearningResourcesViewModelTest {
     @Test
     fun `a role with no curated resources still reports the requirements it missed`() =
         runTest(dispatcher) {
-            repository.roleResult = {
-                RoleResourcesDto(
-                    roleId = 4,
+            repository.rolePlanResult = {
+                plan(
                     roleName = "HR Recruiter",
+                    requirements = listOf(
+                        requirement(skillName = "Recruitment Lifecycle"),
+                        requirement(skillName = "Labor Law Basics"),
+                    ),
                     unresourcedSkills = listOf("Recruitment Lifecycle", "Labor Law Basics"),
-                    insufficientData = true,
-                    recommendations = emptyList(),
                 )
             }
 
@@ -253,14 +299,126 @@ class LearningResourcesViewModelTest {
 
     @Test
     fun `a role with neither resources nor named gaps is genuinely empty`() = runTest(dispatcher) {
-        repository.roleResult = {
-            RoleResourcesDto(roleId = 9, roleName = "Role", insufficientData = true)
-        }
+        // Nothing at all to report -- no requirements, no named gaps, and no reason either.
+        repository.rolePlanResult = { plan(roleId = 9, roleName = "Role", insufficientData = true) }
 
         val vm = viewModel(LearningScope.Role(9))
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value is UiState.Empty)
+    }
+
+    @Test
+    fun `the role scope asks for the plan rather than the flat resource list`() = runTest(dispatcher) {
+        repository.rolePlanResult = { plan(roleId = 7) }
+
+        viewModel(LearningScope.Role(7))
+        advanceUntilIdle()
+
+        assertEquals(listOf(7), repository.requestedPlanRoleIds)
+        assertTrue("the flat resource list must not also be fetched", repository.requestedRoleIds.isEmpty())
+    }
+
+    @Test
+    fun `requirements become groups that point at resources by id`() = runTest(dispatcher) {
+        repository.rolePlanResult = {
+            plan(
+                requirements = listOf(
+                    requirement(skillName = "SQL", resources = listOf(recommendation(id = 11))),
+                    requirement(skillName = "APIs", priority = PRIORITY_BUILD_NEXT, resources = listOf(recommendation(id = 12))),
+                ),
+                counts = mapOf(PRIORITY_FOCUS_NOW to 1, PRIORITY_BUILD_NEXT to 1),
+            )
+        }
+
+        val vm = viewModel(LearningScope.Role(4))
+        advanceUntilIdle()
+
+        val data = (vm.uiState.value as UiState.Success).data
+        assertEquals(listOf("SQL", "APIs"), data.requirementGroups.map { it.skillName })
+        assertEquals(listOf(11), data.requirementGroups[0].resourceIds)
+        // Flattened exactly once: the groups index into this list rather than copying it.
+        assertEquals(listOf(11, 12), data.recommendations.map { it.resource.id })
+        assertEquals(1, data.priorityCounts[PRIORITY_FOCUS_NOW])
+    }
+
+    @Test
+    fun `a progress write reaches the row the groups point at`() = runTest(dispatcher) {
+        // A group holding copies of the rows would keep showing the old state here.
+        repository.rolePlanResult = {
+            plan(requirements = listOf(requirement(resources = listOf(recommendation(id = 11)))))
+        }
+        repository.updateProgressResult = { _, state, _ -> progress(state = state) }
+
+        val vm = viewModel(LearningScope.Role(4))
+        advanceUntilIdle()
+        vm.setProgress(11, PROGRESS_COMPLETED)
+        advanceUntilIdle()
+
+        val data = (vm.uiState.value as UiState.Success).data
+        assertEquals(PROGRESS_COMPLETED, data.recommendations.single().progress?.state)
+        // Still the same single id, so the group resolves to the row that was just updated.
+        assertEquals(listOf(11), data.requirementGroups.single().resourceIds)
+    }
+
+    @Test
+    fun `a requirement with no resource is kept in the plan and marked as such`() = runTest(dispatcher) {
+        repository.rolePlanResult = {
+            plan(
+                requirements = listOf(requirement(skillName = "Aptitude", resources = emptyList())),
+                unresourcedSkills = listOf("Aptitude"),
+            )
+        }
+
+        val vm = viewModel(LearningScope.Role(4))
+        advanceUntilIdle()
+
+        val group = (vm.uiState.value as UiState.Success).data.requirementGroups.single()
+        assertEquals("Aptitude", group.skillName)
+        assertFalse(group.hasResources)
+        assertTrue(group.resourceIds.isEmpty())
+    }
+
+    @Test
+    fun `an uncurated role shows its reason instead of a blank empty state`() = runTest(dispatcher) {
+        repository.rolePlanResult = {
+            plan(
+                roleName = "Mechanical Design Engineer",
+                insufficientData = true,
+                insufficientDataReason = "No skill requirements have been curated for this role yet.",
+            )
+        }
+
+        val vm = viewModel(LearningScope.Role(51))
+        advanceUntilIdle()
+
+        val data = (vm.uiState.value as UiState.Success).data
+        assertNotNull(data.insufficientDataReason)
+        assertEquals("Mechanical Design Engineer", data.title)
+    }
+
+    @Test
+    fun `the next action is carried through with its reason`() = runTest(dispatcher) {
+        repository.rolePlanResult = {
+            plan(
+                requirements = listOf(requirement(resources = listOf(recommendation(id = 11)))),
+                nextAction = LearningNextActionDto(
+                    kind = NEXT_ACTION_LEARN,
+                    skillName = "SQL",
+                    resourceId = 11,
+                    resourceTitle = "Resource 11",
+                    reason = "SQL is your highest-priority gap for this role.",
+                ),
+            )
+        }
+
+        val vm = viewModel(LearningScope.Role(4))
+        advanceUntilIdle()
+
+        val action = (vm.uiState.value as UiState.Success).data.nextAction
+        assertEquals(NEXT_ACTION_LEARN, action?.kind)
+        assertEquals(11, action?.resourceId)
+        assertNotNull(action?.reason)
     }
 
     // -- roadmap-task scope -------------------------------------------------------------------
