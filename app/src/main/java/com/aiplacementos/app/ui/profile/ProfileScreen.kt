@@ -97,6 +97,7 @@ fun ProfileScreen(
     onReplaceResume: () -> Unit,
     onOpenProfessionalPresence: () -> Unit = {},
     onConnectGitHub: () -> Unit = {},
+    onOpenRoleLearning: (Int) -> Unit = {},
 ) {
     val network = networkModule()
     val viewModel: ProfileViewModel = viewModel(
@@ -147,6 +148,7 @@ fun ProfileScreen(
             presence = presence,
             onOpenProfessionalPresence = onOpenProfessionalPresence,
             onConnectGitHub = onConnectGitHub,
+            onOpenRoleLearning = onOpenRoleLearning,
         )
     }
 }
@@ -185,6 +187,7 @@ private fun ProfileContent(
     presence: PresenceAuditDto?,
     onOpenProfessionalPresence: () -> Unit,
     onConnectGitHub: () -> Unit,
+    onOpenRoleLearning: (Int) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(Spacing.md),
@@ -222,6 +225,7 @@ private fun ProfileContent(
                 roles = roles,
                 onSelectRole = onSelectRole,
                 onSelectSecondaryRole = onSelectSecondaryRole,
+                onOpenRoleLearning = onOpenRoleLearning,
             )
         }
 
@@ -568,6 +572,7 @@ private fun TargetRolesSection(
     roles: List<RoleDto>,
     onSelectRole: () -> Unit,
     onSelectSecondaryRole: () -> Unit,
+    onOpenRoleLearning: (Int) -> Unit,
 ) {
     val primaryLabel = profile.customTargetRole
         ?: roles.find { it.id == profile.targetRoleId }?.name
@@ -583,6 +588,24 @@ private fun TargetRolesSection(
             Text(text = "Primary role", style = MaterialTheme.typography.labelMedium)
             Text(text = primaryLabel, style = MaterialTheme.typography.titleMedium)
             SecondaryButton(text = "Change target role", onClick = onSelectRole, modifier = Modifier.fillMaxWidth())
+
+            // The way into the role's reviewed learning resources. Until now the route existed
+            // and was registered but nothing in the app navigated to it, so role-level
+            // recommendations were unreachable -- while "My Learning" already told the student
+            // that resources opened "from a skill, a role or a roadmap task" appear there.
+            //
+            // Offered only for a role from the catalogue: a custom typed role has no id, so
+            // there is nothing to look requirements up by. It is offered even when the role has
+            // no curated requirements yet, because the destination says so plainly rather than
+            // inventing something -- hiding the way in would tell the student less, not more.
+            val targetRoleId = profile.targetRoleId
+            if (targetRoleId != null) {
+                SecondaryButton(
+                    text = "See learning for this role",
+                    onClick = { onOpenRoleLearning(targetRoleId) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             Text(text = "Secondary role (optional)", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = Spacing.xs))
             Text(text = secondaryLabel ?: "Not selected", style = MaterialTheme.typography.titleMedium)
