@@ -69,14 +69,21 @@ class IdempotencyKeyThreadingTest {
             .build()
             .create()
 
-    /** Answers any POST with [body] and records the key the request carried. */
-    private fun answering(body: String) {
+    /**
+     * Answers any POST with [body] and [code], and records the key the request carried.
+     *
+     * [code] exists because one endpoint here does not answer 200: a placement path
+     * generation is deferred and answers 202 with a processing status. The key has to
+     * survive that just as it survives a 200, and a helper that could only speak 200
+     * would have quietly tested a response shape the server no longer sends.
+     */
+    private fun answering(body: String, code: Int = 200) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 synchronized(arrivals) {
                     arrivals += (request.path ?: "") to request.getHeader("Idempotency-Key")
                 }
-                return MockResponse().setResponseCode(200).setBody(body)
+                return MockResponse().setResponseCode(code).setBody(body)
             }
         }
     }
@@ -94,8 +101,8 @@ class IdempotencyKeyThreadingTest {
         // dropped key costs more here than anywhere else, and it has two separate ViewModel
         // callers, which is where a dropped key is least likely to be noticed from the screen.
         answering(
-            """{"id":3,"status":"active","created_at":"2026-01-01T00:00:00Z",
-                "completed_topics":0,"total_topics":4,"stages":[]}""",
+            """{"state":"processing","detail":"Still working on this -- it usually takes a couple of minutes.","path_id":null}""",
+            code = 202,
         )
         val repository = PlacementPathRepositoryImpl(api<PlacementPathApi>())
         val key = OperationKey.newKey()

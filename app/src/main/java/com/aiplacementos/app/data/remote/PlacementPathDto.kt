@@ -61,3 +61,24 @@ data class PracticeHandoffDto(
 data class UpdatePlacementPathTopicRequestDto(
     val status: String,
 )
+
+/**
+ * What a placement-path generation is doing right now.
+ *
+ * POST placement-path/generate answers with this rather than with the path: the generation is
+ * ~163s of inference and no longer runs inside the request, so the only honest thing the
+ * response can carry is the fact that it started. The path is read from placement-path/current
+ * once [state] is "completed".
+ *
+ * No progress percentage, deliberately -- the work is one batched model call, and a number
+ * climbing on a timer is a lie told smoothly.
+ *
+ * [pathId] is populated only in "completed". "unconfirmed" means the generation started and
+ * stopped reporting back, which is not the same as failing, and it has no path it can vouch for.
+ */
+@Serializable
+data class PlacementPathGenerationStatusDto(
+    val state: String,
+    val detail: String,
+    @SerialName("path_id") val pathId: Int? = null,
+)

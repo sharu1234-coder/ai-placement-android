@@ -49,6 +49,7 @@ import com.aiplacementos.app.ui.common.SkillBar
 import com.aiplacementos.app.ui.common.StatusPill
 import com.aiplacementos.app.ui.common.confidenceBandShortLabel
 import com.aiplacementos.app.ui.common.humanizeWeaknessTag
+import com.aiplacementos.app.ui.common.evidenceStateDisplay
 import com.aiplacementos.app.ui.common.networkModule
 import com.aiplacementos.app.ui.nextbestaction.NextBestActionUiState
 import com.aiplacementos.app.ui.nextbestaction.NextBestActionViewModel
@@ -56,16 +57,6 @@ import com.aiplacementos.app.ui.theme.Spacing
 import com.aiplacementos.app.ui.theme.successColor
 import com.aiplacementos.app.ui.theme.warningColor
 
-/** state -> (display label, whether it counts as a gap for SkillBar's warning/success tint).
- * A single source of truth so the label and the color can never drift apart from each other
- * or from evidence_engine's own state definitions. */
-private fun stateDisplay(state: String): Pair<String, Boolean> = when (state) {
-    "verified" -> "Verified" to false
-    "strong" -> "Strong" to false
-    "supported" -> "Developing" to true
-    "stale" -> "Stale" to true
-    else -> "Gap" to true // "claimed"
-}
 
 @Composable
 fun CareerTwinScreen(
@@ -417,7 +408,7 @@ private fun ChipSummaryRow(title: String, labels: List<String>, isWarning: Boole
 
 @Composable
 private fun SkillTwinRow(skill: SkillTwinItemDto) {
-    val (label, isGap) = stateDisplay(skill.state)
+    val (label, isGap) = evidenceStateDisplay(skill.state)
     AppCard {
         SkillBar(label = "${skill.skill} — $label", percent = skill.confidencePercent, isGap = isGap)
         if (skill.measuredScore != null) {

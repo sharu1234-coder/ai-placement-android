@@ -5,6 +5,7 @@ import com.aiplacementos.app.data.remote.LearningApi
 import com.aiplacementos.app.data.remote.LearningProgressDto
 import com.aiplacementos.app.data.remote.RecordResourceAccessRequestDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
+import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.data.remote.RoleResourcesDto
 import com.aiplacementos.app.data.remote.SkillResourcesDto
 import com.aiplacementos.app.data.remote.TaskResourcesDto
@@ -27,6 +28,9 @@ class LearningRepositoryImpl(private val learningApi: LearningApi) : LearningRep
 
     override suspend fun resourcesForRole(roleId: Int, perSkill: Int?): RoleResourcesDto =
         learningApi.resourcesForRole(roleId, perSkill)
+
+    override suspend fun learningPlanForRole(roleId: Int, perSkill: Int?): RoleLearningPlanDto =
+        learningApi.learningPlanForRole(roleId, perSkill)
 
     override suspend fun resourcesForRoadmapTask(taskId: Int, limit: Int?): TaskResourcesDto =
         learningApi.resourcesForRoadmapTask(taskId, limit)

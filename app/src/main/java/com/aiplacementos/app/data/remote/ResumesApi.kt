@@ -19,6 +19,14 @@ interface ResumesApi {
         @Header("Idempotency-Key") idempotencyKey: String? = null,
     ): ResumeUploadResponseDto
 
+    /**
+     * Where the client goes after [uploadResume] returns 202. The upload is accepted in the time
+     * a file write takes; reading the resume takes a language model 98-183s, so the outcome is
+     * polled from here rather than waited for on the upload connection.
+     */
+    @GET("resumes/{id}/status")
+    suspend fun getParseStatus(@Path("id") id: Int): ResumeParseStatusDto
+
     /** Empty until the student uploads a resume -- see [NullableBody]. */
     @GET("resumes/me/latest")
     suspend fun getMyLatestResume(): NullableBody<ResumeSummaryDto>

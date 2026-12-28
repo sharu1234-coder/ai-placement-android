@@ -31,3 +31,25 @@ fun confidenceBandShortLabel(band: String): String = when (band) {
     "none" -> "None"
     else -> "Unknown"
 }
+
+
+/**
+ * Evidence state -> (display label, whether it counts as a gap for a bar's warning/success tint).
+ *
+ * One definition for the whole app. This existed as three byte-identical private copies -- in
+ * Career Twin, Skill Passport and Skill Passport detail -- one of which noted that "the values
+ * must stay identical to Evidence Engine's own state definitions" while leaving a comment as the
+ * only thing enforcing it. M5.3-C's learning plan would have made a fourth copy, so the three
+ * were folded into this one and the invariant is now structural instead of advisory.
+ *
+ * `claimed` is the `else` branch on purpose: an evidence state this app has not been taught
+ * reads as a gap, never as proof. Failing the other way would show a student "Verified" on the
+ * strength of a value the backend added and the client does not understand.
+ */
+fun evidenceStateDisplay(state: String): Pair<String, Boolean> = when (state) {
+    "verified" -> "Verified" to false
+    "strong" -> "Strong" to false
+    "supported" -> "Developing" to true
+    "stale" -> "Stale" to true
+    else -> "Gap" to true // "claimed"
+}

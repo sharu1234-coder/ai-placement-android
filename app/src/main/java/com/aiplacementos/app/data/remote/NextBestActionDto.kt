@@ -24,6 +24,20 @@ data class RecommendedActionDto(
     // A key from the backend's shared destination vocabulary; NavGraph's own table is what turns
     // it into a route. Null when there is nowhere meaningful to send the student yet.
     val destination: String? = null,
+    // --- the concrete thing to open (M5.3-E) --------------------------------------------
+    // Until M5.3-E the backend could recommend "Learn SQL" with a curated, verified SQL
+    // resource one table away and no way to say so. These carry it when it genuinely exists.
+    //
+    // All null together, and null is the honest answer for a skill with nothing curated yet.
+    // The UI must render the shortcut only when [resourceId] is present: a resource field that
+    // is never empty is a resource field that is sometimes invented, and the button it draws
+    // would go nowhere.
+    @SerialName("resource_id") val resourceId: Int? = null,
+    @SerialName("resource_title") val resourceTitle: String? = null,
+    @SerialName("resource_url") val resourceUrl: String? = null,
+    // A practice assessment the student's own Career Path already attached to this skill.
+    // Never minted on their behalf -- null means there isn't one, not that one can be made.
+    @SerialName("blueprint_id") val blueprintId: Int? = null,
     // The rest of the ranked plan. Premium only -- a free student gets the top action above and
     // an empty list here, never a partial list that looks like the whole plan.
     @SerialName("additional_actions") val additionalActions: List<RecommendedActionDto> = emptyList(),

@@ -63,6 +63,12 @@ class OnboardingConfirmationViewModel(
         viewModelScope.launch {
             _creating.value = true
             try {
+                // Starts the generation and does not wait for it. This used to hold the last
+                // screen of onboarding open for the whole ~163s call, which is the worst place
+                // in the product to make someone wait; the server now answers 202 as soon as it
+                // has taken the claim. The student lands on the Placement Path screen, which
+                // asks the status endpoint what is happening and shows Generating until it is
+                // done -- see PlacementPathViewModel.resumeOrOfferGeneration.
                 placementPathRepository.generate(generateKeys.keyFor())
                 profileRepository.completeOnboarding()
                 // Consumed only once onboarding is genuinely marked complete. Clearing it right

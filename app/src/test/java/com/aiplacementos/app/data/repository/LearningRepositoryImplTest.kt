@@ -6,6 +6,8 @@ import com.aiplacementos.app.data.remote.LearningProgressDto
 import com.aiplacementos.app.data.remote.LearningResourceDto
 import com.aiplacementos.app.data.remote.RecordResourceAccessRequestDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
+import com.aiplacementos.app.data.remote.LearningNextActionDto
+import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.data.remote.RoleResourcesDto
 import com.aiplacementos.app.data.remote.SkillResourcesDto
 import com.aiplacementos.app.data.remote.TaskResourcesDto
@@ -28,6 +30,7 @@ class LearningRepositoryImplTest {
     private class RecordingApi : LearningApi {
         var skillArgs: List<Any?>? = null
         var roleArgs: Pair<Int, Int?>? = null
+        var rolePlanArgs: Pair<Int, Int?>? = null
         var taskArgs: Pair<Int, Int?>? = null
         var detailId: Int? = null
         var progressArgs: Pair<Int, UpdateLearningProgressRequestDto>? = null
@@ -47,6 +50,15 @@ class LearningRepositoryImplTest {
         override suspend fun resourcesForRole(roleId: Int, perSkill: Int?): RoleResourcesDto {
             roleArgs = roleId to perSkill
             return RoleResourcesDto(roleId = roleId, roleName = "Role")
+        }
+
+        override suspend fun learningPlanForRole(roleId: Int, perSkill: Int?): RoleLearningPlanDto {
+            rolePlanArgs = roleId to perSkill
+            return RoleLearningPlanDto(
+                roleId = roleId,
+                roleName = "Role",
+                nextAction = LearningNextActionDto(kind = "none", reason = "Nothing outstanding."),
+            )
         }
 
         override suspend fun resourcesForRoadmapTask(taskId: Int, limit: Int?): TaskResourcesDto {
@@ -156,10 +168,12 @@ class LearningRepositoryImplTest {
     @Test
     fun `role and task lookups pass their ids and limits through`() = runTest {
         repository.resourcesForRole(roleId = 8, perSkill = 2)
+        repository.learningPlanForRole(roleId = 8, perSkill = 3)
         repository.resourcesForRoadmapTask(taskId = 31, limit = 5)
         repository.resourceDetail(resourceId = 7)
 
         assertEquals(8 to 2, api.roleArgs)
+        assertEquals(8 to 3, api.rolePlanArgs)
         assertEquals(31 to 5, api.taskArgs)
         assertEquals(7, api.detailId)
     }

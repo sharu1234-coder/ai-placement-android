@@ -117,3 +117,76 @@ data class UpdateLearningProgressRequestDto(
 data class RecordResourceAccessRequestDto(
     @SerialName("roadmap_task_id") val roadmapTaskId: Int? = null,
 )
+
+
+/**
+ * M5.3-C -- one role requirement inside a learning plan, with this student's position on it.
+ *
+ * `priority` is a band (`focus_now`, `build_next`, `maintain`, `satisfied`) and not a score, and
+ * `evidenceState` / `confidenceBand` are the backend evidence engine's own vocabulary passed
+ * through unchanged. The client renders them; it does not recompute them, so this screen cannot
+ * drift away from what the Skill Passport says about the same skill.
+ */
+@Serializable
+data class PlanRequirementDto(
+    @SerialName("skill_name") val skillName: String,
+    val weight: Double,
+    @SerialName("assessment_type") val assessmentType: String,
+    @SerialName("evidence_state") val evidenceState: String,
+    @SerialName("confidence_band") val confidenceBand: String,
+    val priority: String,
+    val objective: String,
+    val reasons: List<String> = emptyList(),
+    /** False means nothing verified has been curated for this skill yet. Shown, not hidden. */
+    @SerialName("has_resources") val hasResources: Boolean = false,
+    val resources: List<ResourceRecommendationDto> = emptyList(),
+    /**
+     * The student's own projects demonstrating this skill, and the practice assessment their
+     * Career Path already attached to it.
+     *
+     * Reading material teaches a skill; these two are how it gets applied and proved, which is
+     * why a plan offering only resources was a third of a plan. Empty and null for a student
+     * with no Career Path -- these are *their* rows, so there is genuinely nothing to show
+     * until one exists, and a generic list would be invented.
+     */
+    val projects: List<PlanProjectDto> = emptyList(),
+    @SerialName("practice_blueprint_id") val practiceBlueprintId: Int? = null,
+)
+
+/** A project from the student's own Career Path that demonstrates a skill. */
+@Serializable
+data class PlanProjectDto(
+    val id: Int,
+    val title: String,
+    val difficulty: String,
+    /** not_started | in_progress | completed. Completing one is evidence, never proof -- the
+     * evidence engine counts it as a self-asserted source and stops at "supported". */
+    val status: String,
+)
+
+/** The single next step. `kind` is `learn`, `prove` or `none`. */
+@Serializable
+data class LearningNextActionDto(
+    val kind: String,
+    @SerialName("skill_name") val skillName: String? = null,
+    @SerialName("resource_id") val resourceId: Int? = null,
+    @SerialName("resource_title") val resourceTitle: String? = null,
+    val reason: String,
+    /** Set only on a `prove` action whose skill already has a practice assessment. Without it
+     * "prove this next" is advice; with it, it is a button. Never minted for the occasion. */
+    @SerialName("blueprint_id") val blueprintId: Int? = null,
+)
+
+@Serializable
+data class RoleLearningPlanDto(
+    @SerialName("role_id") val roleId: Int,
+    @SerialName("role_name") val roleName: String,
+    val requirements: List<PlanRequirementDto> = emptyList(),
+    /** Requirements of this role that no curated resource serves. */
+    @SerialName("unresourced_skills") val unresourcedSkills: List<String> = emptyList(),
+    @SerialName("insufficient_data") val insufficientData: Boolean = false,
+    @SerialName("insufficient_data_reason") val insufficientDataReason: String? = null,
+    /** Priority band -> how many requirements sit in it. Counts, never a percentage. */
+    val counts: Map<String, Int> = emptyMap(),
+    @SerialName("next_action") val nextAction: LearningNextActionDto,
+)

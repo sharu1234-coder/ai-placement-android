@@ -199,7 +199,15 @@ class FirstRunEmptyStatesTest {
 
     @Test
     fun `roadmap tab - no placement path yet shows the generate prompt`() {
-        serve("GET /placement-path/current" to { json("null") })
+        // Both routes, because "no path" is no longer enough to conclude "never generated":
+        // the screen asks the status endpoint whether one is running before offering to start
+        // another. A student who has genuinely never generated gets `none`.
+        serve(
+            "GET /placement-path/current" to { json("null") },
+            "GET /placement-path/status" to {
+                json("""{"state":"none","detail":"Nothing is running right now."}""")
+            },
+        )
         val viewModel = PlacementPathViewModel(PlacementPathRepositoryImpl(retrofit().create()))
 
         val state = viewModel.uiState.awaitFirst { it !is PlacementPathUiState.Loading }
