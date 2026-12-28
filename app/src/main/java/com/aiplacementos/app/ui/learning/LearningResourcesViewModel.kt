@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aiplacementos.app.data.remote.LearningNextActionDto
 import com.aiplacementos.app.data.remote.LearningProgressDto
+import com.aiplacementos.app.data.remote.PlanProjectDto
 import com.aiplacementos.app.data.remote.ResourceRecommendationDto
 import com.aiplacementos.app.data.remote.RoleLearningPlanDto
 import com.aiplacementos.app.domain.repository.LearningRepository
@@ -58,6 +59,17 @@ data class PlanRequirementGroup(
     /** False means nothing verified has been curated for this skill yet. Shown, not hidden. */
     val hasResources: Boolean = false,
     val resourceIds: List<Int> = emptyList(),
+    /**
+     * M5.3-E -- the projects this student's own Career Path already attached to this skill.
+     *
+     * Carried whole rather than by id: unlike resources, these are not rows this screen can
+     * write to, so there is no second source of truth to drift from. Empty is the common and
+     * honest case -- it means the Career Path has no project for this skill, not that one is
+     * waiting to be generated.
+     */
+    val projects: List<PlanProjectDto> = emptyList(),
+    /** A practice round the Career Path already set up. Null means there isn't one. */
+    val practiceBlueprintId: Int? = null,
 )
 
 data class LearningResourcesData(
@@ -163,6 +175,8 @@ class LearningResourcesViewModel(
                             reasons = requirement.reasons,
                             hasResources = requirement.hasResources,
                             resourceIds = requirement.resources.map { it.resource.id },
+                            projects = requirement.projects,
+                            practiceBlueprintId = requirement.practiceBlueprintId,
                         )
                     },
                     nextAction = body.nextAction,
