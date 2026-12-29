@@ -100,7 +100,7 @@ The point of the physical pass. None of this is reachable on an emulator.
 
 | # | Step | Expected | Status |
 |---|---|---|---|
-| L1 | Reboot with two alarms pending | Both re-armed. Verify with `adb shell dumpsys alarm \| grep aiplacementos` | NEEDS DEVICE |
+| L1 | Reboot with two alarms pending | Both re-armed. Verify with `adb shell dumpsys alarm \| grep talviora` | NEEDS DEVICE |
 | L2 | Reboot on a Xiaomi with Autostart **off** | Expected to FAIL to re-arm. Record it — it is the argument for an in-app warning on MIUI | NEEDS DEVICE |
 | L3 | Force-stop from Settings, wait past a scheduled time | Nothing fires while force-stopped (Android drops the alarms) | NEEDS DEVICE |
 | L4 | Reopen after a force-stop | Alarms re-arm on resume; the pending alert appears or is retracted correctly | NEEDS DEVICE |

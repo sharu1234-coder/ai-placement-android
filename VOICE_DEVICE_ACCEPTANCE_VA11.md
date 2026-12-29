@@ -152,7 +152,7 @@ adb logcat -c                                    # clear, so the capture below i
 adb logcat -s VoiceInterview:I AudioManager:I    # leave running in a second terminal
 ```
 
-Install the dev variant (`com.aiplacementos.app.dev`). The backend must be reachable from the
+Install the dev variant (`com.talviora.ai.dev`). The backend must be reachable from the
 handset and must have development speech exported into its process — see
 `ai-placement-backend/.env.development.speech`; without it a committed turn returns
 `stt_unavailable`, which is correct but tests nothing about audio.
@@ -193,7 +193,7 @@ requires and **none of them has been measured yet**.
    `API_BASE_URL` from `devApiBaseUrl` (`app/build.gradle.kts:116`), so point that at the host
    rather than `localhost`; `usesCleartextTraffic` is set per flavour, so plain HTTP works on
    `dev` only.
-2. `gradlew installDevDebug`. The installed package is **`com.aiplacementos.app.dev`**
+2. `gradlew installDevDebug`. The installed package is **`com.talviora.ai.dev`**
    (`applicationIdSuffix = ".dev"`), which is the id every `adb` command below needs.
 3. Sign up or log in, pick a role, then start an interview with **mode = voice** to land on
    `VoiceInterviewScreen`.
@@ -229,17 +229,17 @@ column. Every row currently reads NEEDS TEST (no device) or BLOCKED (missing con
 
 | ID | Scenario | Steps | Expected | Evidence to capture | Status |
 |---|---|---|---|---|---|
-A1 | First permission request | Fresh install, open voice interview | Rationale screen, then the system dialog — not a bare dialog with no context (`VoiceInterviewScreen.kt` requests via `ActivityResultContracts.RequestPermission()`) | screenshot; `adb shell dumpsys package com.aiplacementos.app.dev \| grep -A3 RECORD_AUDIO` | NEEDS TEST |
+A1 | First permission request | Fresh install, open voice interview | Rationale screen, then the system dialog — not a bare dialog with no context (`VoiceInterviewScreen.kt` requests via `ActivityResultContracts.RequestPermission()`) | screenshot; `adb shell dumpsys package com.talviora.ai.dev \| grep -A3 RECORD_AUDIO` | NEEDS TEST |
 A2 | Granted, capture starts | Grant, tap record | Phase → `RECORDING`, timer advances | screenshot; `adb shell dumpsys audio` shows an active record client | NEEDS TEST |
 A3 | Denied | Deny at the dialog | "grant microphone access" screen; **no** record control; no capture attempt | screenshot | NEEDS TEST |
 A4 | Permanently denied | Deny twice (or "don't ask again") | Same guarded screen, no crash, no silent retry loop | screenshot | NEEDS TEST |
-A5 | **Revoked while backgrounded** | On the voice screen, background the app, `adb shell pm revoke com.aiplacementos.app.dev android.permission.RECORD_AUDIO`, return | `ON_RESUME` re-check hides the record control (`DisposableEffect` on `ON_RESUME`) rather than letting a tap throw `SecurityException` | screenshot before/after; logcat for absence of `SecurityException` | NEEDS TEST |
+A5 | **Revoked while backgrounded** | On the voice screen, background the app, `adb shell pm revoke com.talviora.ai.dev android.permission.RECORD_AUDIO`, return | `ON_RESUME` re-check hides the record control (`DisposableEffect` on `ON_RESUME`) rather than letting a tap throw `SecurityException` | screenshot before/after; logcat for absence of `SecurityException` | NEEDS TEST |
 A6 | Permission missing at session start | Revoke, then start a new voice interview | Guarded screen, no capture | screenshot | NEEDS TEST |
-A7 | User cancels mid-recording | Start recording, cancel | Capture stops; recorder released; temp file deleted from `cacheDir` | `adb shell run-as com.aiplacementos.app.dev ls cache`; `dumpsys audio` shows no record client | NEEDS TEST |
+A7 | User cancels mid-recording | Start recording, cancel | Capture stops; recorder released; temp file deleted from `cacheDir` | `adb shell run-as com.talviora.ai.dev ls cache`; `dumpsys audio` shows no record client | NEEDS TEST |
 A8 | Repeated start/stop across turns | Complete 5 turns, recording each | No degradation, no "mic busy" failure on a later turn | screenshots per turn | NEEDS TEST |
 A9 | Cleanup after normal completion | Finish the interview | No record client remains; cache cleared | `dumpsys audio`; `ls cache` | NEEDS TEST |
 A10 | Cleanup after failure | Force an upload failure (stop the backend mid-submit) | Typed `Error(message)` state, recorder released, answer not falsely reported stored | screenshot; backend log absence | NEEDS TEST |
-A11 | **No recording after the session ends** | Finish or leave the screen, then check | No active record client at all | `adb shell dumpsys audio \| grep -i record`; `appops get com.aiplacementos.app.dev RECORD_AUDIO` | NEEDS TEST — **see D2** |
+A11 | **No recording after the session ends** | Finish or leave the screen, then check | No active record client at all | `adb shell dumpsys audio \| grep -i record`; `appops get com.talviora.ai.dev RECORD_AUDIO` | NEEDS TEST — **see D2** |
 
 ### B. Audio capture and playback
 
@@ -324,7 +324,7 @@ G4 | Retry/reconnect loops | Bounded | NEEDS TEST |
 G5 | Stuck foreground/background work | None | NEEDS TEST |
 G6 | Cleanup after app exit and process recreation | Clean | NEEDS TEST |
 
-`adb shell dumpsys meminfo com.aiplacementos.app.dev`, `dumpsys batterystats`, and
+`adb shell dumpsys meminfo com.talviora.ai.dev`, `dumpsys batterystats`, and
 `dumpsys audio` are the instruments. A short run proves nothing about long-duration
 reliability; record the actual duration beside every result.
 

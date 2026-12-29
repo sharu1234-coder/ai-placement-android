@@ -1,15 +1,15 @@
 {
   "project_info": {
     "project_number": "000000000000",
-    "project_id": "ai-placement-os-placeholder",
-    "storage_bucket": "ai-placement-os-placeholder.appspot.com"
+    "project_id": "talviora-ai-placeholder",
+    "storage_bucket": "talviora-ai-placeholder.appspot.com"
   },
   "client": [
     {
       "client_info": {
         "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
         "android_client_info": {
-          "package_name": "com.aiplacementos.app"
+          "package_name": "com.talviora.ai"
         }
       },
       "oauth_client": [],
@@ -28,7 +28,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:000000000000:android:1111111111111111111111",
         "android_client_info": {
-          "package_name": "com.aiplacementos.app.dev"
+          "package_name": "com.talviora.ai.dev"
         }
       },
       "oauth_client": [],

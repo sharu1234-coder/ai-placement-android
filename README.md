@@ -1,6 +1,34 @@
-# AI Placement OS — Android
+# TALVIORA AI — Android
 
 Kotlin + Jetpack Compose Android app. See `../PROJECT_HANDOFF.md` for full architecture, schemas, and navigation contracts.
+
+## Application identity
+
+| | Value |
+|---|---|
+| Product name | **TALVIORA AI** (`app_name`, by SGLD Quant Labs) |
+| Production application ID | **`com.talviora.ai`** |
+| Development application ID | **`com.talviora.ai.dev`** (`prod` id + `applicationIdSuffix`) |
+| Kotlin namespace | `com.aiplacementos.app` — **unchanged, deliberately** |
+| Deep-link scheme | `aiplacementos://presence` — **unchanged, deliberately** |
+
+The application ID is the permanent Google Play identity: a published package name can
+never be changed, transferred, or reused, even after the app is unpublished. It was moved
+to the real brand (M6-4) while that is still free — before first publish, with no
+keystore, no listing, and no installs to strand.
+
+The two "unchanged" rows are not oversights:
+
+- **`namespace`** is the compile-time package for `R`/`BuildConfig` and the ~740 source
+  files under `com/aiplacementos/app`. It is invisible to users and to Play. Renaming it
+  would rewrite ~4,300 `package`/`import` declarations to change nothing anyone can see,
+  so it stays. AGP supports `namespace` and `applicationId` differing — that separation is
+  exactly what makes this migration a one-line change.
+- **The deep-link scheme** is not derived from the application ID. It is half of a
+  cross-repo contract with the backend's `professional_presence_app_redirect`
+  (`app/core/config.py`), and changing it buys nothing a user would notice while requiring
+  a coordinated two-repository release. The manifest reads nothing out of the incoming
+  URI, so the scheme carries no trust and no security weight.
 
 ## Setup
 
@@ -20,11 +48,12 @@ Two Gradle product flavors, `dev` and `prod` (flavor dimension `"environment"`),
 publishing can point at a production backend and a production Firebase project without
 restructuring the app -- see `app/build.gradle.kts`.
 
-- `dev` — `applicationIdSuffix = ".dev"` (installs side-by-side with a `prod` build on the
-  same device), `API_BASE_URL` from `local.properties`' `API_BASE_URL` key (falls back to
+- `dev` — `com.talviora.ai.dev` via `applicationIdSuffix = ".dev"` (installs side-by-side
+  with a `prod` build on the same device), `API_BASE_URL` from `local.properties`'
+  `API_BASE_URL` key (falls back to
   the emulator loopback address).
-- `prod` — no suffix (this is the applicationId that ships to the Play Store),
-  `API_BASE_URL` from `local.properties`' `PROD_API_BASE_URL` key. Defaults to an
+- `prod` — `com.talviora.ai`, no suffix (this is the applicationId that ships to the Play
+  Store), `API_BASE_URL` from `local.properties`' `PROD_API_BASE_URL` key. Defaults to an
   intentionally-invalid placeholder host until a real production backend exists (M17 in the
   production report) -- a misconfigured prod build should fail loudly (DNS error), not
   silently talk to a dev server.
@@ -39,9 +68,20 @@ FastAPI + SQLAlchemy + PostgreSQL backend, which remains the system of record fo
 data (users, resumes, jobs, assessments, interviews, roadmaps). **Firestore, Firebase Auth,
 and Firebase Storage are deliberately not included anywhere.**
 
-One Firebase project (`ai-placement-os`), two registered Android apps within it --
-`com.aiplacementos.app` (prod) and `com.aiplacementos.app.dev` (dev). Each flavor's
-`google-services.json` goes in its own source set:
+**Two Firebase projects, one per environment** (M6-4). Each flavor gets its own project so
+that a dev crash, a dev push, or a dev App Check token can never land in production data:
+
+| Environment | Firebase project | Registered package |
+|---|---|---|
+| Development | `talviora-ai-dev` | `com.talviora.ai.dev` |
+| Production | `talviora-ai-prod` | `com.talviora.ai` |
+
+This replaces the previous arrangement: one project (`ai-placement-os`) holding both
+package names, with **byte-identical** `google-services.json` in both source sets — so the
+dev/prod split existed in Gradle but not in Firebase, and dev traffic was reporting into
+the same project as prod.
+
+Each flavor's `google-services.json` goes in its own source set:
 
 ```
 app/src/dev/google-services.json
@@ -50,10 +90,35 @@ app/src/prod/google-services.json
 
 **Both are gitignored** (`.gitignore`) and required to build — unlike `keystore.properties`
 (optional, release signing silently no-ops without it), the Google Services Gradle plugin
-fails the build outright for any flavor missing its file. If you're setting up a fresh
-checkout: ask whoever administers the `ai-placement-os` Firebase project (Project Settings →
-General) for both files, or register your own two Android apps there with the exact package
-names above and download them yourself.
+fails the build outright for any flavor missing its file — and, since M6-4, for any flavor
+whose file has no client matching the new application ID (`No matching client found for
+package name`). A `google-services.json` from before the identity migration will not build.
+
+**Registering the two projects** (Firebase Console, one-time, needs an owner):
+
+1. Create project `talviora-ai-dev`. Add an Android app with package name exactly
+   `com.talviora.ai.dev`. Download its `google-services.json` to `app/src/dev/`.
+2. Create project `talviora-ai-prod`. Add an Android app with package name exactly
+   `com.talviora.ai`. Download its `google-services.json` to `app/src/prod/`.
+3. Enable Cloud Messaging, Crashlytics, Analytics, and App Check in **both**. Do not enable
+   Firestore, Firebase Auth, or Firebase Storage — see the architecture note above.
+4. Set the two GitHub Actions repository secrets so CI builds against the real projects:
+
+   | Secret | Contents |
+   |---|---|
+   | `GOOGLE_SERVICES_JSON_DEV` | the full text of `app/src/dev/google-services.json` |
+   | `GOOGLE_SERVICES_JSON_PROD` | the full text of `app/src/prod/google-services.json` |
+
+   Paste the file contents into the secret, not a path. `.github/workflows/ci.yml` writes
+   them to disk before any Gradle task runs, and falls back to
+   `.github/google-services-placeholder.json` when they are absent (Dependabot and fork
+   PRs, which GitHub deliberately withholds secrets from). The placeholder carries the two
+   new package names and no credentials: it is enough to compile, test, lint, and run R8,
+   and is not enough to reach Firebase.
+
+Project IDs are globally unique across Google Cloud; `talviora-ai-dev` and
+`talviora-ai-prod` are the intended names but have **not** been checked for availability
+from here. If either is taken, pick a suffix and update this table.
 
 **One manual step App Check needs**: the Debug provider (used automatically in debug builds
 — see `AiPlacementApp.kt`) generates a random per-install debug token, logged to Logcat on
@@ -73,6 +138,41 @@ can verify this header, but ships with enforcement OFF (`FIREBASE_APP_CHECK_ENAB
 until a real Firebase service account is configured server-side — see that repo's README for
 the backend half. Flipping enforcement on before a build with this interceptor is actually the
 one installed on users' devices would reject every request with 401.
+
+## Release signing and Play Console preparation
+
+Neither exists yet, and neither is required to build: with no `keystore.properties`,
+`hasReleaseSigningConfig` is false and the release build is simply unsigned
+(`app-prod-release-unsigned.apk`). CI holds no signing secrets either, so it cannot
+produce a distributable artifact by accident.
+
+Before a first upload, in this order:
+
+1. **Confirm the package name is free.** Play Console is the only authority — an unpublished
+   draft or an internal-testing track holds a package name permanently while leaving no
+   public trace, and a store 404 proves nothing.
+2. **Generate the upload key** (`keytool` command in `keystore.properties.example`). Never
+   commit it: `*.jks`, `*.keystore`, and `/keystore.properties` are gitignored.
+3. **Back the upload key up offline**, in two places, with its passwords stored separately
+   in a password manager. Losing it is recoverable only by asking Google to reset the
+   upload key, and only while enrolled in Play App Signing.
+4. **Enrol in Play App Signing** (default for new apps). Google then holds the *app signing*
+   key and your key is only the *upload* key — which is the rotatable one. This is the
+   difference between a lost key being an inconvenience and being the end of the listing.
+5. **Register SHA-256 fingerprints in Firebase** (Project Settings → your app → SHA
+   certificate fingerprints) for Play Integrity / App Check. Register **both** the upload
+   certificate and the Play-managed app signing certificate from Play Console → Setup → App
+   signing; registering only one makes App Check reject every production install.
+6. **Set the CI signing secrets** — `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The workflow already consumes them and
+   starts producing a signed `.aab` with no further edits. Set them only when you intend to
+   publish.
+7. **Bump `versionCode`.** It is still `1` and has never been used; `1` is fine for the
+   first upload, but no `versionCode` can ever be reused afterwards.
+
+Still open before publishing: a production backend (`PROD_API_BASE_URL` is an
+intentionally-invalid placeholder) and the Data Safety form — note the three advertising-ID
+permissions deliberately removed in `AndroidManifest.xml`, which the form must match.
 
 ## Stack
 

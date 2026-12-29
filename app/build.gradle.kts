@@ -87,7 +87,19 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aiplacementos.app"
+        // TALVIORA AI's permanent Google Play identity (M6-4). Deliberately NOT equal to
+        // `namespace` above, and that is the point: namespace is the compile-time package for
+        // R/BuildConfig and the 740 source files under com/aiplacementos/app, so moving it
+        // would be a ~4,300-declaration rename with no user-visible effect whatsoever.
+        // applicationId is the one that is permanent -- a Play package name can never be
+        // changed, transferred, or reused, even after unpublishing -- so it is the one that has
+        // to carry the real brand. AGP supports the two differing; this is the case that
+        // separation exists for.
+        //
+        // Changing this invalidates every google-services.json: the Google Services plugin
+        // hard-fails with "No matching client found for package name" until a Firebase Android
+        // app exists for this id (prod) and for its .dev suffix (dev). See README, "Firebase".
+        applicationId = "com.talviora.ai"
         minSdk = 26
         // Raised to 36 for Android 16 in this phase. Play requires API 36 for new apps
         // and for updates from 31 August 2026. The device QA the previous note asked for
@@ -111,6 +123,8 @@ android {
     productFlavors {
         create("dev") {
             dimension = "environment"
+            // -> com.talviora.ai.dev, which is what must be registered in the dev Firebase
+            // project. Installs side-by-side with a prod build on the same device.
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             buildConfigField("String", "API_BASE_URL", "\"$devApiBaseUrl\"")
