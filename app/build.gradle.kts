@@ -116,7 +116,7 @@ android {
     // Separates "development" and "production" as a real build axis (backend URL; Firebase
     // config -- app/src/dev/google-services.json vs app/src/prod/google-services.json,
     // picked up automatically by the Google Services Gradle plugin, one registered Android
-    // app per flavor in the same "ai-placement-os" Firebase project). This is what lets
+    // app per flavor, each in its OWN Firebase project since M6-4). This is what lets
     // publishing switch dev -> prod Firebase and Ollama -> a paid AI API (backend-side, via
     // AIProvider/AI_PROVIDER) without restructuring the app.
     flavorDimensions += "environment"

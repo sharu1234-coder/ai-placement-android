@@ -300,7 +300,8 @@ docs in this file's "Firebase setup" section above; this entry covers what was v
 - Since BoM 34.x, `-ktx` artifacts are gone (merged into the main modules mid-2025) — used
   `firebase-messaging`/`firebase-crashlytics`/`firebase-analytics`/`firebase-appcheck-*`
   directly, not the old `-ktx` suffixed names.
-- `app/src/dev/google-services.json` / `app/src/prod/google-services.json` — one Firebase
+- `app/src/dev/google-services.json` / `app/src/prod/google-services.json` — **since M6-4,
+  one project per environment** (see "Firebase setup" above). Originally one Firebase
   project (`ai-placement-os`), two registered Android apps within it. Both gitignored
   already (confirmed via `git check-ignore -v` before writing either file, and via
   `git status` after — neither ever appeared).
